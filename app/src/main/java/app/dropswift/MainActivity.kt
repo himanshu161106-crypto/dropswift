@@ -1657,7 +1657,10 @@ class MainActivity : Activity() {
                 Kit.Opt(R.drawable.ic_wifi, t("Door tak - 2.4 GHz", "दूर तक - 2.4 GHz", "Long range - 2.4 GHz"), t("Dheema, par 20 m tak", "धीमा, पर 20 मीटर तक", "Slower, reaches about 20 m"), Kit.AMBER) {
                     ensureNearby { startHosting(WifiP2pConfig.GROUP_OWNER_BAND_2GHZ) }
                 },
-                Kit.Opt(R.drawable.ic_phone, t("Hotspot ya same Wi-Fi", "हॉटस्पॉट या एक ही Wi-Fi", "Hotspot or same Wi-Fi"), t("Dono phone ek network pe", "दोनों फ़ोन एक नेटवर्क पर", "Both phones on one network"), Color.parseColor("#F472B6")) {
+                Kit.Opt(R.drawable.ic_wifi, t("Hotspot apne-aap", "हॉटस्पॉट अपने-आप", "Auto hotspot"), t("App khud hotspot kholega, bina internet. Wi-Fi Direct na chale toh yeh.", "ऐप खुद हॉटस्पॉट खोलेगा, बिना इंटरनेट। Wi-Fi Direct न चले तो यह।", "The app opens its own hotspot, no internet. Use when Wi-Fi Direct fails."), Color.parseColor("#F472B6"), t("NAYA", "नया", "NEW")) {
+                    ensureHotspot { startHotspotHosting() }
+                },
+                Kit.Opt(R.drawable.ic_phone, t("Pehle se khula hotspot / same Wi-Fi", "पहले से खुला हॉटस्पॉट / एक ही Wi-Fi", "Existing hotspot / same Wi-Fi"), t("Dono phone pehle se ek network pe", "दोनों फ़ोन पहले से एक नेटवर्क पर", "Both phones already on one network"), Kit.GREY) {
                     startLanHosting()
                 },
                 Kit.Opt(R.drawable.ic_globe, t("Bahut door - internet code", "बहुत दूर - इंटरनेट कोड", "Far away - internet code"), t("Dono pe internet chahiye", "दोनों पर इंटरनेट चाहिए", "Both need internet"), Color.parseColor("#A78BFA")) {
@@ -1986,6 +1989,10 @@ class MainActivity : Activity() {
                     ui.postDelayed({
                         if (gen == generation) createGroup(gen, ssid, pass, WifiP2pConfig.GROUP_OWNER_BAND_AUTO)
                     }, 400)
+                } else if (autoMode) {
+                    log("auto mode: Wi-Fi Direct refused, opening a hotspot instead")
+                    say(t("Wi-Fi Direct nahi bana, isliye hotspot khol raha hoon...", "Wi-Fi Direct नहीं बना, इसलिए हॉटस्पॉट खोल रहा हूँ...", "Wi-Fi Direct failed, opening a hotspot instead..."))
+                    ensureHotspot { startHotspotHosting() }
                 } else {
                     stopEverything(phoneFault("phone seedha link nahi bana pa raha (code $reason). Wi-Fi ek baar band karke on karo, phir dobara try karo."))
                 }
@@ -2034,6 +2041,258 @@ class MainActivity : Activity() {
         } catch (_: Throwable) {
         }
         return out
+    }
+
+    // ------------------------------------------------------------- auto hotspot (no internet)
+
+    private var hotspot: WifiManager.LocalOnlyHotspotReservation? = null
+    private var hotspotCallback: android.net.ConnectivityManager.NetworkCallback? = null
+
+    /** Location/nearby permission the hotspot needs; on Android 12 and older Location must also be on. */
+    private fun ensureHotspot(then: () -> Unit) {
+        val perm = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.NEARBY_WIFI_DEVICES else Manifest.permission.ACCESS_FINE_LOCATION
+        if (checkSelfPermission(perm) != PackageManager.PERMISSION_GRANTED) {
+            afterPermission = { ensureHotspot(then) }
+            requestPermissions(arrayOf(perm), REQ_PERMISSION)
+            return
+        }
+        if (Build.VERSION.SDK_INT < 33) {
+            val on = try {
+                (getSystemService(Context.LOCATION_SERVICE) as android.location.LocationManager).isLocationEnabled
+            } catch (_: Throwable) {
+                true
+            }
+            if (!on) {
+                say(phoneFault(t("hotspot ke liye Location on chahiye (Android ka niyam). Location on karke dobara try karo.", "हॉटस्पॉट के लिए लोकेशन चालू चाहिए (Android का नियम)। लोकेशन चालू करके दोबारा कोशिश करो।", "Android needs Location on for the hotspot. Turn it on and try again.")))
+                try {
+                    startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+                } catch (_: Exception) {
+                }
+                return
+            }
+        }
+        then()
+    }
+
+    /** Sender: the app opens its own hotspot (no internet shared), receivers join it from the QR. */
+    @SuppressLint("MissingPermission")
+    private fun startHotspotHosting() {
+        val uris = pickedUris
+        if (uris.isEmpty()) return
+        val gen = beginSession()
+        hosting = true
+        hostLan = true
+        showTip(phoneCheck(false))
+        say(t("Hotspot khol raha hoon (bina internet)...", "हॉटस्पॉट खोल रहा हूँ (बिना इंटरनेट)...", "Opening a hotspot (no internet)..."))
+        val wifi = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+        val items = java.util.concurrent.atomic.AtomicReference<List<Transfer.Item>?>(null)
+        thread(name = "ds-describe") { items.set(chosenItems(uris)) }
+        try {
+            wifi.startLocalOnlyHotspot(object : WifiManager.LocalOnlyHotspotCallback() {
+                override fun onStarted(reservation: WifiManager.LocalOnlyHotspotReservation) {
+                    if (gen != generation) {
+                        try {
+                            reservation.close()
+                        } catch (_: Throwable) {
+                        }
+                        return
+                    }
+                    hotspot = reservation
+                    var ssid = ""
+                    var pass = ""
+                    var band = ""
+                    try {
+                        if (Build.VERSION.SDK_INT >= 30) {
+                            val c = reservation.softApConfiguration
+                            @Suppress("DEPRECATION")
+                            ssid = c.ssid ?: ""
+                            pass = c.passphrase ?: ""
+                            band = when {
+                                c.band and android.net.wifi.SoftApConfiguration.BAND_5GHZ != 0 && c.band and android.net.wifi.SoftApConfiguration.BAND_2GHZ == 0 -> "5 GHz"
+                                c.band and android.net.wifi.SoftApConfiguration.BAND_5GHZ != 0 -> "2.4/5 GHz"
+                                else -> "2.4 GHz"
+                            }
+                        } else {
+                            @Suppress("DEPRECATION")
+                            val c = reservation.wifiConfiguration
+                            @Suppress("DEPRECATION")
+                            ssid = c?.SSID?.trim('"') ?: ""
+                            @Suppress("DEPRECATION")
+                            pass = c?.preSharedKey?.trim('"') ?: ""
+                        }
+                    } catch (e: Throwable) {
+                        log("hotspot config read failed: ${e.message}")
+                    }
+                    if (ssid.isEmpty()) {
+                        stopEverything(phoneFault(t("hotspot khula par uska naam nahi mila. 'Auto' ya 'Paas mein' mode use karo.", "हॉटस्पॉट खुला पर उसका नाम नहीं मिला। 'ऑटो' या 'पास में' मोड इस्तेमाल करो।", "the hotspot opened but its name was unreadable. Use 'Auto' or 'Nearby' mode.")))
+                        return
+                    }
+                    log("hotspot up: $ssid, band $band")
+                    hostSsid = ssid
+                    // The hotspot's own address appears a moment after it starts.
+                    thread(name = "ds-hotspot-ip") {
+                        var ips: List<String> = emptyList()
+                        val until = SystemClock.elapsedRealtime() + 6000
+                        while (SystemClock.elapsedRealtime() < until && gen == generation) {
+                            ips = lanAddresses()
+                            if (ips.isNotEmpty()) break
+                            Thread.sleep(300)
+                        }
+                        while (items.get() == null && gen == generation) Thread.sleep(100)
+                        ui.post {
+                            if (gen != generation) return@post
+                            setBatch(items.get() ?: emptyList())
+                            val secret = randomText(12)
+                            hostPass = secret
+                            hostAddress = ips.firstOrNull() ?: "192.168.43.1"
+                            showingUrlQr = false
+                            lanQr = "DSHOT1\n$ssid\n$pass\n${ips.joinToString(",")}\n${Transfer.PORT}\n$secret"
+                            showQr(lanQr)
+                            altView.text = t("Laptop ya iPhone? Yahan dabao", "लैपटॉप या iPhone? यहाँ दबाओ", "Laptop or iPhone? Tap here")
+                            altView.visibility = View.VISIBLE
+                            btnCancel.text = t("✕  Band karo", "✕  बंद करो", "✕  Stop sharing")
+                            btnAddMore.visibility = View.VISIBLE
+                            linkView.text = t("Hotspot: $ssid  ·  password: $pass", "हॉटस्पॉट: $ssid  ·  पासवर्ड: $pass", "Hotspot: $ssid  ·  password: $pass") + (if (band.isNotEmpty()) "  ·  $band" else "")
+                            log("hotspot host on ${ips.joinToString(",")}")
+                            say(t("Ready! Hotspot khul gaya, internet nahi lagega. Lene wale phone pe DropSwift → Receive → 'Paas mein' → yeh QR scan karo. Phone 'Connect' poochhe toh Connect dabao.",
+                                "तैयार! हॉटस्पॉट खुल गया, इंटरनेट नहीं लगेगा। लेने वाले फ़ोन पर DropSwift → Receive → 'पास में' → यह QR स्कैन करो। फ़ोन 'Connect' पूछे तो Connect दबाओ।",
+                                "Ready! Hotspot is on, no internet used. On the receiver: DropSwift → Receive → 'Nearby' → scan this QR. Tap Connect if the phone asks."))
+                            startServers(gen, secret)
+                        }
+                    }
+                }
+
+                override fun onStopped() {
+                    log("hotspot stopped by the phone")
+                    if (gen == generation && hosting) stopEverything(phoneFault(t("phone ne hotspot band kar diya. Dobara Send karo.", "फ़ोन ने हॉटस्पॉट बंद कर दिया। दोबारा Send करो।", "the phone turned the hotspot off. Send again.")))
+                }
+
+                override fun onFailed(reason: Int) {
+                    log("hotspot failed, code $reason")
+                    if (gen != generation) return
+                    val why = when (reason) {
+                        WifiManager.LocalOnlyHotspotCallback.ERROR_INCOMPATIBLE_MODE -> t("phone ka normal hotspot pehle se on hai. Use band karo, ya 'Hotspot pehle se khula / same Wi-Fi' chuno.", "फ़ोन का सामान्य हॉटस्पॉट पहले से चालू है। उसे बंद करो, या 'पहले से खुला हॉटस्पॉट / एक ही Wi-Fi' चुनो।", "the normal hotspot is already on. Turn it off, or choose 'Existing hotspot / same Wi-Fi'.")
+                        WifiManager.LocalOnlyHotspotCallback.ERROR_TETHERING_DISALLOWED -> t("is phone pe hotspot ki manaahi hai (company ya parental setting).", "इस फ़ोन पर हॉटस्पॉट की मनाही है (कंपनी या पैरेंटल सेटिंग)।", "hotspots are blocked on this phone (work or parental setting).")
+                        else -> t("phone hotspot nahi khol paya (code $reason).", "फ़ोन हॉटस्पॉट नहीं खोल पाया (कोड $reason)।", "the phone couldn't open a hotspot (code $reason).")
+                    }
+                    stopEverything(phoneFault(why + t(" 'Paas mein' (Wi-Fi Direct) mode try karo.", " 'पास में' (Wi-Fi Direct) मोड आज़माओ।", " Try 'Nearby' (Wi-Fi Direct) mode.")))
+                }
+            }, ui)
+        } catch (e: Throwable) {
+            stopEverything(phoneFault(t("hotspot nahi khula (${e.message}). 'Paas mein' mode try karo.", "हॉटस्पॉट नहीं खुला (${e.message})। 'पास में' मोड आज़माओ।", "couldn't open the hotspot (${e.message}). Try 'Nearby' mode.")))
+        }
+    }
+
+    /** Receiver: join the sender's hotspot from the QR, then receive over it. */
+    private fun joinHotspot(text: String) {
+        val parts = text.split("\n")
+        if (parts.size < 6) {
+            say("QR theek se nahi padha gaya. Dobara scan karo.")
+            return
+        }
+        val ssid = parts[1]
+        val pass = parts[2]
+        val ips = parts[3].split(",").map { it.trim() }.filter { it.isNotEmpty() }
+        val port = parts[4].trim().toIntOrNull() ?: Transfer.PORT
+        val secret = parts[5].trim()
+        val gen = beginSession()
+        lanJoin = true
+        historyWho = ssid
+        showTip(phoneCheck(true))
+        linkView.text = t("Hotspot se jud raha hoon: $ssid", "हॉटस्पॉट से जुड़ रहा हूँ: $ssid", "Joining hotspot: $ssid")
+        say(t("Bhejne wale ke hotspot se jud raha hoon... Phone 'Connect' poochhe toh Connect dabao.", "भेजने वाले के हॉटस्पॉट से जुड़ रहा हूँ... फ़ोन 'Connect' पूछे तो Connect दबाओ।", "Joining the sender's hotspot... Tap Connect if the phone asks."))
+        requestHotspot(gen, ssid, pass, ips, port, secret, false)
+    }
+
+    private fun requestHotspot(gen: Int, ssid: String, pass: String, ips: List<String>, port: Int, secret: String, wpa3: Boolean) {
+        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+        val spec = try {
+            val b = android.net.wifi.WifiNetworkSpecifier.Builder().setSsid(ssid)
+            if (pass.isNotEmpty()) {
+                if (wpa3) b.setWpa3Passphrase(pass) else b.setWpa2Passphrase(pass)
+            }
+            b.build()
+        } catch (e: Throwable) {
+            stopEverything("QR theek se nahi padha gaya. Dobara scan karo.")
+            return
+        }
+        val req = android.net.NetworkRequest.Builder()
+            .addTransportType(android.net.NetworkCapabilities.TRANSPORT_WIFI)
+            .removeCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            .setNetworkSpecifier(spec)
+            .build()
+        var started = false
+        val cb = object : android.net.ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: android.net.Network) {
+                if (gen != generation) return
+                cm.bindProcessToNetwork(network)
+                log("joined hotspot $ssid (${if (wpa3) "WPA3" else "WPA2"})")
+                if (started) return
+                started = true
+                val gw = try {
+                    val lp = cm.getLinkProperties(network)
+                    val list = ArrayList<String>()
+                    if (Build.VERSION.SDK_INT >= 30) lp?.dhcpServerAddress?.hostAddress?.let { list.add(it) }
+                    lp?.routes?.forEach { r -> r.gateway?.let { g -> if (g is Inet4Address && !g.isAnyLocalAddress) g.hostAddress?.let { list.add(it) } } }
+                    list
+                } catch (_: Throwable) {
+                    emptyList<String>()
+                }
+                val all = (ips + gw).distinct()
+                log("looking for sender at ${all.joinToString(",")}")
+                ui.post {
+                    if (gen != generation) return@post
+                    say("Jud gaya. File ka intezaar...")
+                    receiveLoop(gen, port, secret, null, "lan sender not found") { probeLan(gen, all, port) }
+                }
+            }
+
+            override fun onUnavailable() {
+                ui.post {
+                    if (gen != generation) return@post
+                    hotspotCallback = null
+                    if (!wpa3 && pass.isNotEmpty()) {
+                        log("WPA2 join failed, trying WPA3")
+                        requestHotspot(gen, ssid, pass, ips, port, secret, true)
+                    } else {
+                        stopEverything(netFault(t("bhejne wale ke hotspot se jud nahi paya. 'Connect' dabaya tha? Phone paas laao aur dobara scan karo.", "भेजने वाले के हॉटस्पॉट से जुड़ नहीं पाया। 'Connect' दबाया था? फ़ोन पास लाओ और दोबारा स्कैन करो।", "couldn't join the sender's hotspot. Did you tap Connect? Come closer and scan again.")))
+                    }
+                }
+            }
+
+            override fun onLost(network: android.net.Network) {
+                log("hotspot link lost")
+            }
+        }
+        hotspotCallback = cb
+        try {
+            cm.requestNetwork(req, cb, 45_000)
+        } catch (e: Throwable) {
+            hotspotCallback = null
+            stopEverything(phoneFault(t("phone hotspot se judne nahi de raha (${e.message}).", "फ़ोन हॉटस्पॉट से जुड़ने नहीं दे रहा (${e.message})।", "the phone won't join the hotspot (${e.message}).")))
+        }
+    }
+
+    /** Close the hotspot (sender) or leave it (receiver). */
+    private fun endHotspot() {
+        try {
+            hotspot?.close()
+        } catch (_: Throwable) {
+        }
+        hotspot = null
+        val cb = hotspotCallback
+        hotspotCallback = null
+        if (cb != null) {
+            val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+            try {
+                cm.bindProcessToNetwork(null)
+            } catch (_: Throwable) {
+            }
+            try {
+                cm.unregisterNetworkCallback(cb)
+            } catch (_: Throwable) {
+            }
+        }
     }
 
     /** Sender side for hotspot / same Wi-Fi: no Wi-Fi Direct link, the network already exists. */
@@ -2338,6 +2597,10 @@ class MainActivity : Activity() {
         }
         if (text.startsWith("DSLAN1")) {
             joinLan(text)
+            return
+        }
+        if (text.startsWith("DSHOT1")) {
+            joinHotspot(text)
             return
         }
         val wifi = parseWifiQr(text)
@@ -3206,6 +3469,7 @@ class MainActivity : Activity() {
             thread(name = "ds-cleanup") { leftover.discardUnfinished(ctx) }
         }
         closeAll()
+        endHotspot()
         leaveGroup { }
         qrView.visibility = View.GONE
         altView.visibility = View.GONE
