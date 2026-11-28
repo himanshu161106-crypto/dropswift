@@ -853,7 +853,7 @@ object Transfer {
                 }
             }
         }
-        val workers = (1..minOf(3, todo.size)).map {
+        val checkers = (1..minOf(3, todo.size)).map {
             Thread({
                 val buf = ByteArray(BLOCK)
                 try {
@@ -867,8 +867,8 @@ object Transfer {
                 }
             }, "ds-verify-$it")
         }
-        workers.forEach { it.start() }
-        workers.forEach { it.join() }
+        checkers.forEach { it.start() }
+        checkers.forEach { it.join() }
         verifyError.get()?.let { throw if (it is IOException) it else IOException(it.message ?: it.javaClass.simpleName) }
         p.saved.clear()
         p.saved.addAll(state.savedList())
