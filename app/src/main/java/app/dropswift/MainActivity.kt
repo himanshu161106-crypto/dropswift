@@ -480,6 +480,12 @@ class MainActivity : Activity() {
         trustP.topMargin = dp(12)
         homeBox.addView(trust, trustP)
 
+        val madeBy = text(12f, Color.parseColor("#71829B"))
+        madeBy.text = "Made with ♥ by Himanshu"
+        madeBy.setPadding(0, dp(14), 0, 0)
+        madeBy.setOnClickListener { showAbout() }
+        homeBox.addView(madeBy, wide)
+
         // ---- transfer area
         linkView = text(13f, Color.parseColor("#FFCA69"))
         root.addView(linkView, wide)
@@ -1099,8 +1105,19 @@ class MainActivity : Activity() {
         showPicker()
     }
 
-    /** What kind of files? (also used by "+ Aur file jodo" while sharing) */
+    /** DropSwift's own picker (Photos / Videos / Music / Apps / Files). Also used by "+ Aur file jodo". */
     private fun showPicker() {
+        val i = Intent(this, PickerActivity::class.java)
+        i.putExtra(PickerActivity.EXTRA_ADDING, addingMore)
+        try {
+            startActivityForResult(i, REQ_INPICK)
+        } catch (e: Exception) {
+            showSystemPicker()
+        }
+    }
+
+    /** The phone's own pickers (folders, cloud files, anything our picker can't see). */
+    private fun showSystemPicker() {
         AlertDialog.Builder(this)
             .setTitle(if (addingMore) "Aur kya jodna hai?" else "Kya bhejna hai?")
             .setItems(
@@ -1290,6 +1307,29 @@ class MainActivity : Activity() {
         leaveGroup { if (gen == generation) createGroup(gen, hostSsid, hostPass, WifiP2pConfig.GROUP_OWNER_BAND_2GHZ) }
     }
 
+    private fun showAbout() {
+        val version = try {
+            packageManager.getPackageInfo(packageName, 0).versionName
+        } catch (_: Exception) {
+            "?"
+        }
+        AlertDialog.Builder(this)
+            .setTitle("DropSwift")
+            .setMessage(
+                "Version $version\n\n" +
+                    "Banaya: Himanshu\n\n" +
+                    "Phone se phone file, bina internet. Har file SHA-256 se jaanchi hui, 100% original."
+            )
+            .setPositiveButton("Theek hai", null)
+            .setNeutralButton("GitHub") { _, _ ->
+                try {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/himanshu161106-crypto/dropswift")))
+                } catch (_: Exception) {
+                }
+            }
+            .show()
+    }
+
     private fun showSettings() {
         val recents = recentSenders()
         fun onOff(b: Boolean) = if (b) "ON" else "OFF"
@@ -1299,7 +1339,8 @@ class MainActivity : Activity() {
             "Encryption (extra suraksha): ${onOff(flag("encrypt"))}",
             "Silent mode (chhupa notification, bina vibration): ${onOff(flag("silent"))}",
             "Mera DropSwift password badlo",
-            "Yaad rakhe phone bhool jao (${recents.size})"
+            "Yaad rakhe phone bhool jao (${recents.size})",
+            "About DropSwift"
         )
         AlertDialog.Builder(this)
             .setTitle("Settings")
@@ -1342,6 +1383,7 @@ class MainActivity : Activity() {
                         }
                         .setNegativeButton("Nahi", null)
                         .show()
+                    6 -> showAbout()
                     else -> {
                         settings.edit().remove("recents").apply()
                         say("Yaad rakhe phone bhool gaya.")
@@ -1519,6 +1561,30 @@ class MainActivity : Activity() {
                     }
                 }
             }
+            return
+        }
+        if (requestCode == REQ_INPICK) {
+            if (resultCode == PickerActivity.RESULT_SYSTEM_PICKER) {
+                showSystemPicker()
+                return
+            }
+            val uris = data?.getParcelableArrayListExtra<Uri>(PickerActivity.EXTRA_URIS)
+            val names = data?.getStringArrayListExtra(PickerActivity.EXTRA_NAMES)
+            val sizes = data?.getLongArrayExtra(PickerActivity.EXTRA_SIZES)
+            if (resultCode != RESULT_OK || uris.isNullOrEmpty() || names == null || sizes == null || names.size != uris.size || sizes.size != uris.size) {
+                addingMore = false
+                say("Koi file nahi chuni. Jab ready ho, dobara button dabao.")
+                return
+            }
+            val items = uris.indices.map { Transfer.Item(uris[it], names[it], sizes[it]) }
+            if (addingMore) {
+                appendItems(items)
+                return
+            }
+            pickedItems = items
+            pickedUris = uris
+            say("${items.size} file chuni (${size(items.sumOf { it.size })}). Ab batao lene wale kahan hain.")
+            chooseSendWay()
             return
         }
         if (requestCode == REQ_PICK) {
@@ -2938,6 +3004,7 @@ class MainActivity : Activity() {
     companion object {
         private const val REQ_PERMISSION = 11
         private const val REQ_PICK = 12
+        private const val REQ_INPICK = 16
         private const val REQ_NOTIFY = 13
         private const val REQ_FOLDER = 14
         private const val REQ_SAVE_TREE = 15
