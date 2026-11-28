@@ -2,7 +2,7 @@
 
 An Android app for sending files phone to phone. Nearby without internet, or far away over the internet.
 
-**Status: test build.** Every feature below says whether it has been tested on real phones. A feature that has not been tested on real phones is not counted as done.
+**Made by Himanshu.** **Status: test build.** Every feature below says whether it has been tested on real phones. A feature that has not been tested on real phones is not counted as done.
 
 ## Download
 
@@ -40,6 +40,7 @@ These are the only numbers that have actually been measured. Everything else is 
 | Honor 200 Pro → OnePlus CPH2381 (Android 14), OnePlus made the link | 5 GHz, 5785 MHz | 9.4 MB/s | 4.15 GB in 455 s |
 | Honor 200 Pro → OnePlus CPH2381, Honor made the link while also on a home router | 5 GHz, 5200 MHz | 16.7 MB/s | 246 MB in 15 s |
 | Honor 200 Pro ↔ Xiaomi, long-range mode | 2.4 GHz | 3.3–6 MB/s, works to about 20 m | |
+| Google Pixel ↔ Redmi (tester, build 20) | Nearby | about 51 MB/s average | 30 GB of 1–4 GB files in about 10 min, all 100% verified |
 
 So the honest claim today is: **up to about 95 MB/s between two phones with good 5 GHz Wi-Fi, and much less when one phone's Wi-Fi is weak.** Why the OnePlus pair is slow is not yet settled.
 
