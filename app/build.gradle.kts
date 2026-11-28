@@ -55,4 +55,8 @@ dependencies {
     implementation("androidx.core:core:1.13.1")
     // Internet mode: direct phone-to-phone link (WebRTC data channel)
     implementation("io.getstream:stream-webrtc-android:1.3.8")
+    // Make a video smaller (720p) on the phone
+    implementation("androidx.media3:media3-transformer:1.4.1")
+    implementation("androidx.media3:media3-effect:1.4.1")
+    implementation("androidx.media3:media3-common:1.4.1")
 }

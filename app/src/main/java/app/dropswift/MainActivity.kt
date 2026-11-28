@@ -6,6 +6,7 @@ import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.AlertDialog
+import java.security.MessageDigest
 import android.content.ContentUris
 import android.content.Context
 import android.content.Intent
@@ -207,6 +208,7 @@ class MainActivity : Activity() {
             say("Namaste! File bhejni hai ya leni hai?\nButton dabao, ya neeche likh ke bolo: \"video bhejo\".")
         }
         if (!langChosen) ui.postDelayed({ chooseLanguage(true) }, 300)
+        else ui.post { handleShareIntent(intent) }
     }
 
     /** If the app dies, keep the reason in a small file and show it on the next start. */
@@ -392,6 +394,25 @@ class MainActivity : Activity() {
         recvP.leftMargin = dp(6)
         actionRow.addView(btnReceive, recvP)
         homeBox.addView(actionRow, wide)
+        val quick = LinearLayout(this)
+        quick.orientation = LinearLayout.HORIZONTAL
+        fun chip(label: String, act: () -> Unit) {
+            val c = text(12.5f, Color.parseColor("#C8D7E9"), true)
+            c.text = label
+            c.background = outlined(surface, Color.parseColor("#263650"), 14)
+            c.setPadding(dp(4), dp(10), dp(4), dp(10))
+            c.setOnClickListener { if (!active) act() }
+            val lp = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            lp.setMargins(dp(3), 0, dp(3), 0)
+            quick.addView(c, lp)
+        }
+        chip("📁\n" + t("Aayi files", "आई फ़ाइलें", "Received")) { library.showReceived() }
+        chip("🆕\n" + t("Naya phone", "नया फ़ोन", "New phone")) { showClone() }
+        chip("📲\n" + t("App do", "ऐप दो", "Give app")) { shareApp() }
+        chip("🔒\n" + t("Vault", "वॉल्ट", "Vault")) { library.openVault() }
+        val qp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+        qp.topMargin = dp(10)
+        homeBox.addView(quick, qp)
         homeBox.addView(gap(14))
 
         // Talk to Swifty / find a file by name
@@ -1395,6 +1416,12 @@ class MainActivity : Activity() {
                 t("Sabse tez. Internet nahi lagta.", "सबसे तेज़। इंटरनेट नहीं लगता।", "Fastest. No internet needed."), Kit.MINT, t("TEZ", "तेज़", "FAST")
             ) { ensureNearby { openScanner() } }
         )
+        opts.add(
+            Kit.Opt(
+                R.drawable.ic_wifi, t("Aas-paas ke phone (bina QR)", "आस-पास के फ़ोन (बिना QR)", "Nearby phones (no QR)"),
+                t("Bluetooth se dhoondo, us phone pe Allow", "Bluetooth से ढूँढो, उस फ़ोन पर Allow", "Find over Bluetooth, sender taps Allow"), Kit.CYAN, t("NAYA", "नया", "NEW")
+            ) { radarReceive() }
+        )
         for (r in recentSenders()) {
             val name = r.getString("n")
             opts.add(
@@ -1479,6 +1506,417 @@ class MainActivity : Activity() {
         leaveGroup { if (gen == generation) createGroup(gen, hostSsid, hostPass, WifiP2pConfig.GROUP_OWNER_BAND_2GHZ) }
     }
 
+    // ------------------------------------------------------------- name, share menu, app sharing, clone, send back, radar
+
+    private val library by lazy { Library(this, { s -> say(s) }, { s -> log(s) }) }
+    @Volatile private var backOwner: InetAddress? = null
+    @Volatile private var backSecret = ""
+    private var shareAppMode = false
+
+    private fun myName(): String = settings.getString("name", null)?.takeIf { it.isNotBlank() } ?: "${Build.MANUFACTURER} ${Build.MODEL}"
+    private fun myAvatar(): String = settings.getString("avatar", null) ?: "🙂"
+    private fun myLabel(): String = "${myAvatar()} ${myName()}"
+
+    private fun editName(after: () -> Unit) {
+        val box = LinearLayout(this)
+        box.orientation = LinearLayout.VERTICAL
+        Kit.header(this, box, t("Mera naam aur avatar", "मेरा नाम और अवतार", "My name and avatar"), t("Doosre phone pe yahi dikhega", "दूसरे फ़ोन पर यही दिखेगा", "This is what other phones see"))
+        val input = EditText(this)
+        input.setText(settings.getString("name", "") ?: "")
+        input.hint = "${Build.MANUFACTURER} ${Build.MODEL}"
+        input.setHintTextColor(Kit.DIM)
+        input.setTextColor(Color.WHITE)
+        input.setSingleLine(true)
+        input.background = Kit.round(this, Kit.CARD, 14, Kit.LINE)
+        input.setPadding(dp(14), dp(12), dp(14), dp(12))
+        box.addView(input, LinearLayout.LayoutParams(-1, -2))
+        val faces = arrayOf("🙂", "😎", "🦁", "🐯", "🚀", "⚡", "🎮", "🎧", "🌸", "🔥", "👑", "🐼")
+        var chosen = myAvatar()
+        val grid = LinearLayout(this)
+        grid.orientation = LinearLayout.VERTICAL
+        grid.setPadding(0, dp(12), 0, 0)
+        val cells = ArrayList<TextView>()
+        var row: LinearLayout? = null
+        for ((i, f) in faces.withIndex()) {
+            if (i % 6 == 0) {
+                row = LinearLayout(this)
+                row.orientation = LinearLayout.HORIZONTAL
+                grid.addView(row)
+            }
+            val c = text(26f, Color.WHITE)
+            c.text = f
+            c.setPadding(0, dp(8), 0, dp(8))
+            c.background = Kit.round(this, if (f == chosen) Color.parseColor("#0F2A22") else Kit.CARD, 12, if (f == chosen) Kit.MINT else 0)
+            c.setOnClickListener {
+                chosen = f
+                for (x in cells) x.background = Kit.round(this, if (x.text == f) Color.parseColor("#0F2A22") else Kit.CARD, 12, if (x.text == f) Kit.MINT else 0)
+            }
+            cells.add(c)
+            val lp = LinearLayout.LayoutParams(0, -2, 1f)
+            lp.setMargins(dp(3), dp(3), dp(3), dp(3))
+            row!!.addView(c, lp)
+        }
+        box.addView(grid)
+        val save = Kit.button(this, t("Save karo", "सेव करो", "Save"), Kit.MINT, Kit.INK)
+        val sp = LinearLayout.LayoutParams(-1, dp(52))
+        sp.topMargin = dp(14)
+        box.addView(save, sp)
+        val d = Kit.bottom(this, box)
+        save.setOnClickListener {
+            settings.edit().putString("name", input.text.toString().trim().take(24)).putString("avatar", chosen).apply()
+            d.dismiss()
+            say(t("Ab doosre phone pe dikhoge: ", "अब दूसरे फ़ोन पर दिखोगे: ", "Other phones will now see: ") + myLabel())
+            after()
+        }
+        d.show()
+    }
+
+    /** Files shared to DropSwift from another app (Share → DropSwift). */
+    private fun handleShareIntent(i: Intent?) {
+        if (i == null) return
+        val list = ArrayList<Uri>()
+        when (i.action) {
+            Intent.ACTION_SEND -> {
+                @Suppress("DEPRECATION")
+                val u = i.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
+                if (u != null) list.add(u)
+                else {
+                    val text = i.getStringExtra(Intent.EXTRA_TEXT)
+                    if (!text.isNullOrEmpty()) {
+                        val f = File(cacheDir, "DropSwift text.txt")
+                        f.writeText(text)
+                        if (active) {
+                            say("Abhi ek kaam chal raha hai. Khatam hone do, ya Cancel/Band karo dabao.")
+                            return
+                        }
+                        pickedItems = listOf(Transfer.Item(Uri.fromFile(f), "DropSwift text.txt", f.length()))
+                        pickedUris = listOf(Uri.fromFile(f))
+                        say(t("Text tayyar hai. Ab batao lene wale kahan hain.", "टेक्स्ट तैयार है। अब बताओ लेने वाले कहाँ हैं।", "Text ready. Where are the receivers?"))
+                        chooseSendWay()
+                        return
+                    }
+                }
+            }
+            Intent.ACTION_SEND_MULTIPLE -> {
+                @Suppress("DEPRECATION")
+                i.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM)?.let { list.addAll(it) }
+            }
+            else -> return
+        }
+        i.action = null
+        if (list.isEmpty()) return
+        if (active) {
+            say("Abhi ek kaam chal raha hai. Khatam hone do, ya Cancel/Band karo dabao.")
+            return
+        }
+        pickedItems = null
+        pickedUris = list
+        say(t("${list.size} file mili (Share se). Ab batao lene wale kahan hain.", "${list.size} फ़ाइल मिली (Share से)। अब बताओ लेने वाले कहाँ हैं।", "Got ${list.size} files from Share. Where are the receivers?"))
+        chooseSendWay()
+    }
+
+    override fun onNewIntent(intent: Intent?) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleShareIntent(intent)
+    }
+
+    /** Give DropSwift itself to a phone that doesn't have it: Wi-Fi QR for its camera, then a browser download. */
+    private fun shareApp() {
+        if (active) return
+        val f = File(applicationInfo.sourceDir)
+        pickedItems = listOf(Transfer.Item(Uri.fromFile(f), "DropSwift.apk", f.length()))
+        pickedUris = listOf(Uri.fromFile(f))
+        shareAppMode = true
+        ensureNearby { startHosting(autoBand()) }
+    }
+
+    private fun shareAppSteps() {
+        say(t("Jis phone mein DropSwift nahi hai:\n1) Uske camera se yeh QR scan karo aur Wi-Fi se Join karo (internet nahi chahiye).\n2) Phir neeche 'iPhone ya laptop' dabao, doosra QR dikhega. Use scan karo, browser khulega.\n3) DropSwift.apk pe tap karke install karo ('Unknown apps' allow karna padega).",
+            "जिस फ़ोन में DropSwift नहीं है:\n1) उसके कैमरा से यह QR स्कैन करो और Wi-Fi से Join करो (इंटरनेट नहीं चाहिए)।\n2) फिर नीचे 'iPhone या लैपटॉप' दबाओ, दूसरा QR दिखेगा। उसे स्कैन करो, ब्राउज़र खुलेगा।\n3) DropSwift.apk पर टैप करके इंस्टॉल करो ('Unknown apps' की इजाज़त देनी होगी)।",
+            "For a phone without DropSwift:\n1) Scan this QR with its camera and Join the Wi-Fi (no internet needed).\n2) Tap 'iPhone or laptop' below for a second QR; scan it and a browser opens.\n3) Tap DropSwift.apk and install (allow 'Unknown apps')."))
+    }
+
+    /** New phone: everything chosen goes in one transfer, keeping folders. */
+    private fun showClone() {
+        val box = LinearLayout(this)
+        box.orientation = LinearLayout.VERTICAL
+        box.setPadding(dp(16), dp(12), dp(16), dp(28))
+        val intro = Kit.label(this, t("Purane phone se naye phone mein ek saath. Naye phone pe DropSwift → Receive.", "पुराने फ़ोन से नए फ़ोन में एक साथ। नए फ़ोन पर DropSwift → Receive।", "Everything from the old phone to the new one at once. On the new phone: DropSwift → Receive."), 14f, Kit.GREY)
+        box.addView(intro)
+        val g = Kit.group(this)
+        val picks = booleanArrayOf(true, true, true, true, false, false)
+        val rows = listOf(
+            Triple(R.drawable.ic_phone, t("Contacts", "कॉन्टैक्ट्स", "Contacts"), t("Naye phone pe ek tap se import", "नए फ़ोन पर एक टैप से इंपोर्ट", "Import with one tap on the new phone")),
+            Triple(R.drawable.ic_folder, t("Photos", "फ़ोटो", "Photos"), t("Album ke folder ke saath", "एल्बम के फ़ोल्डर के साथ", "Keeping album folders")),
+            Triple(R.drawable.ic_send, t("Videos", "वीडियो", "Videos"), ""),
+            Triple(R.drawable.ic_bolt, t("Music", "गाने", "Music"), ""),
+            Triple(R.drawable.ic_search, t("Documents", "डॉक्यूमेंट", "Documents"), t("PDF, Word wagairah", "PDF, Word वगैरह", "PDF, Word and so on")),
+            Triple(R.drawable.ic_phone, t("Apps", "ऐप्स", "Apps"), t("Sirf app, uska data nahi (Android ka niyam)", "सिर्फ़ ऐप, उसका डेटा नहीं (Android का नियम)", "App only, not its data (Android rule)"))
+        )
+        for ((i, r) in rows.withIndex()) {
+            Kit.settingRow(this, g, r.first, r.second, r.third.ifEmpty { " " }, picks[i], { v -> picks[i] = v })
+        }
+        val lp = LinearLayout.LayoutParams(-1, -2)
+        lp.topMargin = dp(14)
+        box.addView(g, lp)
+        val note = Kit.label(this, t("SMS, call history aur WhatsApp chats Android kisi app ko copy nahi karne deta. WhatsApp ke liye uska apna 'Chat transfer' use karo.", "SMS, कॉल हिस्ट्री और WhatsApp चैट Android किसी ऐप को कॉपी नहीं करने देता। WhatsApp के लिए उसका अपना 'Chat transfer' इस्तेमाल करो।", "Android doesn't let any app copy SMS, call history or WhatsApp chats. Use WhatsApp's own chat transfer."), 12.5f, Kit.DIM)
+        note.setPadding(dp(4), dp(12), dp(4), 0)
+        box.addView(note)
+        val go = Kit.button(this, t("Files gino aur aage badho", "फ़ाइलें गिनो और आगे बढ़ो", "Count files and continue"), Kit.MINT, Kit.INK)
+        val gp = LinearLayout.LayoutParams(-1, dp(54))
+        gp.topMargin = dp(18)
+        box.addView(go, gp)
+        val page = Kit.page(this, t("Naya phone", "नया फ़ोन", "New phone"), box)
+        go.setOnClickListener {
+            page.dismiss()
+            val need = ArrayList<String>()
+            if (picks[0] && checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) need.add(Manifest.permission.READ_CONTACTS)
+            val media = if (Build.VERSION.SDK_INT >= 33) listOf(
+                Pair(1, Manifest.permission.READ_MEDIA_IMAGES), Pair(2, Manifest.permission.READ_MEDIA_VIDEO), Pair(3, Manifest.permission.READ_MEDIA_AUDIO)
+            ) else listOf(Pair(1, Manifest.permission.READ_EXTERNAL_STORAGE))
+            for ((k, p) in media) if (picks[k] && checkSelfPermission(p) != PackageManager.PERMISSION_GRANTED && p !in need) need.add(p)
+            if (need.isNotEmpty()) {
+                afterPermission = { collectClone(picks) }
+                requestPermissions(need.toTypedArray(), REQ_PERMISSION)
+            } else collectClone(picks)
+        }
+    }
+
+    private fun collectClone(picks: BooleanArray) {
+        say(t("Saari files gin raha hoon...", "सारी फ़ाइलें गिन रहा हूँ...", "Counting everything..."))
+        thread(name = "ds-clone") {
+            val items = ArrayList<Transfer.Item>()
+            val top = t("Naya phone", "नया फ़ोन", "New phone")
+            if (picks[0]) {
+                try {
+                    val f = File(cacheDir, "Contacts.vcf")
+                    var n = 0
+                    f.outputStream().use { out ->
+                        contentResolver.query(android.provider.ContactsContract.Contacts.CONTENT_URI, arrayOf(android.provider.ContactsContract.Contacts.LOOKUP_KEY), null, null, null)?.use { c ->
+                            while (c.moveToNext()) {
+                                val key = c.getString(0) ?: continue
+                                try {
+                                    val u = Uri.withAppendedPath(android.provider.ContactsContract.Contacts.CONTENT_VCARD_URI, key)
+                                    contentResolver.openInputStream(u)?.use { it.copyTo(out) }
+                                    n++
+                                } catch (_: Throwable) {
+                                }
+                            }
+                        }
+                    }
+                    if (n > 0) items.add(Transfer.Item(Uri.fromFile(f), "$top/Contacts ($n).vcf", f.length()))
+                } catch (e: Throwable) {
+                    log("clone contacts: ${e.message}")
+                }
+            }
+            fun media(base: Uri, folder: String, where: String? = null) {
+                try {
+                    contentResolver.query(
+                        base,
+                        arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.MediaColumns.SIZE, MediaStore.MediaColumns.RELATIVE_PATH),
+                        "${MediaStore.MediaColumns.SIZE} > 0" + (if (where != null) " AND $where" else ""), null, null
+                    )?.use { c ->
+                        while (c.moveToNext()) {
+                            val name = c.getString(1) ?: continue
+                            if (name.startsWith(".")) continue
+                            val rel = (c.getString(3) ?: "").trim('/')
+                            if (rel.startsWith("Download/DropSwift")) continue
+                            items.add(Transfer.Item(ContentUris.withAppendedId(base, c.getLong(0)), "$top/$folder/" + (if (rel.isEmpty()) "" else "$rel/") + name, c.getLong(2)))
+                        }
+                    }
+                } catch (e: Throwable) {
+                    log("clone $folder: ${e.message}")
+                }
+            }
+            if (picks[1]) media(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "Photos")
+            if (picks[2]) media(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, "Videos")
+            if (picks[3]) media(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, "Music")
+            if (picks[4]) media(MediaStore.Files.getContentUri("external"), "Documents", "${MediaStore.Files.FileColumns.MEDIA_TYPE}=${MediaStore.Files.FileColumns.MEDIA_TYPE_NONE}")
+            if (picks[5]) {
+                try {
+                    val launch = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+                    val seen = HashSet<String>()
+                    for (ri in packageManager.queryIntentActivities(launch, 0)) {
+                        val ai = ri.activityInfo?.applicationInfo ?: continue
+                        if (!seen.add(ai.packageName) || ai.packageName == packageName) continue
+                        val system = ai.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM != 0 &&
+                            ai.flags and android.content.pm.ApplicationInfo.FLAG_UPDATED_SYSTEM_APP == 0
+                        if (system || !ai.splitSourceDirs.isNullOrEmpty()) continue
+                        val f = File(ai.sourceDir ?: continue)
+                        if (!f.canRead()) continue
+                        val label = try {
+                            ai.loadLabel(packageManager).toString()
+                        } catch (_: Throwable) {
+                            ai.packageName
+                        }
+                        items.add(Transfer.Item(Uri.fromFile(f), "$top/Apps/" + label.replace(Regex("[\\\\/:*?\"<>|]"), "_") + ".apk", f.length()))
+                    }
+                } catch (e: Throwable) {
+                    log("clone apps: ${e.message}")
+                }
+            }
+            ui.post {
+                if (items.isEmpty()) {
+                    say(t("Kuch nahi mila. Ijazat di thi?", "कुछ नहीं मिला। इजाज़त दी थी?", "Nothing found. Was permission given?"))
+                    return@post
+                }
+                pickedItems = items
+                pickedUris = items.map { it.uri }
+                say(t("${items.size} file tayyar (${size(items.sumOf { it.size })}). Naye phone pe Receive dabao.", "${items.size} फ़ाइल तैयार (${size(items.sumOf { it.size })})। नए फ़ोन पर Receive दबाओ।", "${items.size} files ready (${size(items.sumOf { it.size })}). Tap Receive on the new phone."))
+                chooseSendWay()
+            }
+        }
+    }
+
+    /** Receiver sends files back to the sender over the same link (uploaded to its built-in web server, SHA-256 checked). */
+    private fun sendBack(items: List<Transfer.Item>) {
+        val owner = backOwner
+        val secret = backSecret
+        if (owner == null || secret.isEmpty() || !active) {
+            say(t("Bhejne wala ab juda nahi hai. Ulta bhejne ke liye us phone pe Receive karo.", "भेजने वाला अब जुड़ा नहीं है। उल्टा भेजने के लिए उस फ़ोन पर Receive करो।", "The sender is no longer connected. To send back, start Receive on that phone."))
+            return
+        }
+        say(t("Wapas bhej raha hoon...", "वापस भेज रहा हूँ...", "Sending back..."))
+        thread(name = "ds-back") {
+            var ok = 0
+            val buf = ByteArray(1 shl 20)
+            val started = SystemClock.elapsedRealtime()
+            var bytes = 0L
+            for ((idx, item) in items.withIndex()) {
+                try {
+                    val md = MessageDigest.getInstance("SHA-256")
+                    contentResolver.openInputStream(item.uri)!!.use { i ->
+                        while (true) {
+                            val n = i.read(buf)
+                            if (n < 0) break
+                            md.update(buf, 0, n)
+                        }
+                    }
+                    val hex = md.digest().joinToString("") { "%02x".format(it) }
+                    val s = Socket()
+                    s.connect(InetSocketAddress(owner, WebShare.PORT), 5000)
+                    s.soTimeout = 60_000
+                    s.sendBufferSize = Transfer.SOCKET_BUFFER
+                    s.use {
+                        val out = java.io.BufferedOutputStream(s.getOutputStream(), 256 * 1024)
+                        val path = "/$secret/up/" + java.net.URLEncoder.encode(item.name.substringAfterLast('/'), "UTF-8").replace("+", "%20")
+                        out.write("PUT $path HTTP/1.1\r\nHost: ${owner.hostAddress}\r\nUser-Agent: DropSwift ${myName()}\r\nContent-Length: ${item.size}\r\nX-Sha256: $hex\r\nConnection: close\r\n\r\n".toByteArray())
+                        var sent = 0L
+                        var lastSay = 0L
+                        contentResolver.openInputStream(item.uri)!!.use { i ->
+                            while (true) {
+                                val n = i.read(buf)
+                                if (n < 0) break
+                                out.write(buf, 0, n)
+                                sent += n
+                                bytes += n
+                                val now = SystemClock.elapsedRealtime()
+                                if (now - lastSay > 700) {
+                                    lastSay = now
+                                    val mbps = bytes / 1048576.0 / maxOf(0.001, (now - started) / 1000.0)
+                                    val pct = if (item.size > 0) sent * 100 / item.size else 100
+                                    ui.post { say(String.format(Locale.US, "↩ %d/%d  %s  %d%%  ·  %.1f MB/s", idx + 1, items.size, item.name.substringAfterLast('/'), pct, mbps)) }
+                                }
+                            }
+                        }
+                        out.flush()
+                        val status = java.io.BufferedReader(java.io.InputStreamReader(s.getInputStream())).readLine() ?: ""
+                        if (status.contains(" 200 ")) ok++ else log("send back ${item.name}: $status")
+                    }
+                } catch (e: Throwable) {
+                    log("send back ${item.name}: ${e.message}")
+                }
+            }
+            ui.post {
+                say(
+                    if (ok == items.size) t("Ho gaya! $ok file wapas bhej di, sab SHA-256 se jaanchi hui.", "हो गया! $ok फ़ाइल वापस भेज दी, सब SHA-256 से जाँची हुई।", "Done! Sent $ok files back, all checked with SHA-256.")
+                    else t("$ok/${items.size} file wapas gayi. Baaki ke liye dobara try karo.", "$ok/${items.size} फ़ाइल वापस गई। बाकी के लिए दोबारा कोशिश करो।", "$ok/${items.size} sent back. Try again for the rest.")
+                )
+            }
+        }
+    }
+
+    /** Sender: announce over Bluetooth so nearby phones can join without scanning (after Allow). */
+    private fun startRadarSender(gen: Int) {
+        if (gen != generation || !hosting) return
+        if (!Radar.hasPermissions(this)) {
+            if (settings.getBoolean("radar_asked", false)) return
+            settings.edit().putBoolean("radar_asked", true).apply()
+            afterPermission = { startRadarSender(gen) }
+            requestPermissions(Radar.permissions(), REQ_PERMISSION)
+            return
+        }
+        if (!Radar.isOn(this)) {
+            log("radar: Bluetooth off, QR only")
+            return
+        }
+        val link = if (hostLan) lanQr else wifiQr(hostSsid, hostPass)
+        val ok = Radar.startSender(this, myLabel(), link, { s -> log(s) }) { who, answer ->
+            if (gen != generation) return@startSender
+            say(t("$who file lena chahta hai.", "$who फ़ाइल लेना चाहता है।", "$who wants to receive."))
+            Kit.ask(
+                this, t("$who judna chahta hai", "$who जुड़ना चाहता है", "$who wants to join"),
+                t("Bluetooth se aaya. Allow karoge toh woh bina QR jud jayega.", "Bluetooth से आया। Allow करोगे तो वह बिना QR जुड़ जाएगा।", "Asked over Bluetooth. Allow and it joins without the QR."),
+                t("Allow", "Allow", "Allow"), { answer(true) },
+                t("Mana karo", "मना करो", "Deny"), { answer(false) },
+                onCancel = { answer(false) }
+            )
+        }
+        if (ok) linkView.text = linkView.text.toString() + (if (linkView.text.isNullOrEmpty()) "" else "  ·  ") + t("Bluetooth se bhi dikh raha hai", "Bluetooth से भी दिख रहा है", "Also visible over Bluetooth")
+    }
+
+    /** Receiver: list nearby DropSwift senders found over Bluetooth. */
+    private fun radarReceive() {
+        if (!Radar.hasPermissions(this)) {
+            afterPermission = { radarReceive() }
+            requestPermissions(Radar.permissions(), REQ_PERMISSION)
+            return
+        }
+        if (!Radar.isOn(this)) {
+            say(t("Bluetooth on karo (sirf phone dhoondne ke liye, file Wi-Fi se jayegi).", "Bluetooth चालू करो (सिर्फ़ फ़ोन ढूँढने के लिए, फ़ाइल Wi-Fi से जाएगी)।", "Turn on Bluetooth (only to find the phone; files go over Wi-Fi)."))
+            try {
+                startActivity(Intent(android.bluetooth.BluetoothAdapter.ACTION_REQUEST_ENABLE))
+            } catch (_: Throwable) {
+            }
+            return
+        }
+        val box = LinearLayout(this)
+        box.orientation = LinearLayout.VERTICAL
+        Kit.header(this, box, t("Aas-paas ke phone", "आस-पास के फ़ोन", "Nearby phones"), t("Bhejne wale phone pe Send karke QR wali screen khuli ho", "भेजने वाले फ़ोन पर Send करके QR वाली स्क्रीन खुली हो", "The sender must be on its QR screen"))
+        val list = LinearLayout(this)
+        list.orientation = LinearLayout.VERTICAL
+        box.addView(list)
+        val searching = Kit.label(this, "📡  " + t("Dhoond raha hoon...", "ढूँढ रहा हूँ...", "Searching..."), 15f, Kit.GREY)
+        searching.setPadding(0, dp(6), 0, dp(10))
+        list.addView(searching)
+        val d = Kit.bottom(this, box)
+        d.setOnDismissListener { Radar.stopScan(this) }
+        val started = Radar.startScan(this, { found ->
+            list.removeAllViews()
+            for (f in found) {
+                val bars = if (f.rssi > -60) "▂▄▆█" else if (f.rssi > -75) "▂▄▆" else "▂▄"
+                val lp = LinearLayout.LayoutParams(-1, -2)
+                lp.bottomMargin = dp(8)
+                list.addView(Kit.optRow(this, Kit.Opt(R.drawable.ic_phone, f.name, bars, Kit.MINT) {}) {
+                    d.dismiss()
+                    say(t("${f.name} se pooch raha hoon... Us phone pe 'Allow' dabao.", "${f.name} से पूछ रहा हूँ... उस फ़ोन पर 'Allow' दबाओ।", "Asking ${f.name}... Tap 'Allow' on that phone."))
+                    Radar.ask(this, f, myLabel(), { s -> log(s) }) { text ->
+                        if (text == null) say(t("${f.name} ne jawab nahi diya ya mana kiya. QR scan karke try karo.", "${f.name} ने जवाब नहीं दिया या मना किया। QR स्कैन करके कोशिश करो।", "${f.name} didn't answer or refused. Try scanning the QR."))
+                        else ensureNearby { startJoining(text) }
+                    }
+                }, lp)
+            }
+            list.addView(searching)
+        }, { s -> log(s) })
+        if (!started) {
+            say(t("Bluetooth se dhoondh nahi pa raha. QR scan karo.", "Bluetooth से ढूँढ नहीं पा रहा। QR स्कैन करो।", "Can't search over Bluetooth. Scan the QR."))
+            return
+        }
+        d.show()
+        ui.postDelayed({ Radar.stopScan(this) }, 30_000)
+    }
+
     private fun showAbout() {
         val version = try {
             packageManager.getPackageInfo(packageName, 0).versionName
@@ -1535,6 +1973,10 @@ class MainActivity : Activity() {
 
         Kit.section(this, box, t("General aur storage", "सामान्य और स्टोरेज", "General & storage"))
         val g1 = Kit.group(this)
+        lateinit var nameSub: TextView
+        nameSub = Kit.settingRow(this, g1, R.drawable.ic_phone, t("Mera naam aur avatar", "मेरा नाम और अवतार", "My name and avatar"), myLabel()) {
+            editName { nameSub.text = myLabel() }
+        }
         lateinit var saveSub: TextView
         saveSub = Kit.settingRow(this, g1, R.drawable.ic_folder, t("Files kahan save hon", "फ़ाइलें कहाँ सेव हों", "Save files to"), Storage.label(this)) {
             Kit.sheet(
@@ -1613,6 +2055,15 @@ class MainActivity : Activity() {
             speedHelp()
         }
         box.addView(g3, LinearLayout.LayoutParams(-1, -2))
+
+        Kit.section(this, box, t("Aur kaam", "और काम", "More"))
+        val g5 = Kit.group(this)
+        Kit.settingRow(this, g5, R.drawable.ic_folder, t("Aayi hui files", "आई हुई फ़ाइलें", "Received files"), t("Photo, video, gaane, apps alag-alag", "फ़ोटो, वीडियो, गाने, ऐप्स अलग-अलग", "Photos, videos, music, apps by type")) { page.dismiss(); library.showReceived() }
+        Kit.settingRow(this, g5, R.drawable.ic_key, t("Vault (PIN wali chhupi files)", "वॉल्ट (PIN वाली छुपी फ़ाइलें)", "Vault (PIN-locked files)"), t("Gallery mein nahi dikhti", "गैलरी में नहीं दिखतीं", "Hidden from the gallery")) { page.dismiss(); library.openVault() }
+        Kit.settingRow(this, g5, R.drawable.ic_delete, t("Duplicate photo hatao", "डुप्लिकेट फ़ोटो हटाओ", "Remove duplicate photos"), t("Ek jaisi copies dhoondh ke jagah khaali", "एक जैसी कॉपी ढूँढकर जगह खाली", "Find exact copies and free space")) { page.dismiss(); library.findDuplicates() }
+        Kit.settingRow(this, g5, R.drawable.ic_phone, t("Naya phone (sab kuch shift)", "नया फ़ोन (सब कुछ शिफ़्ट)", "New phone (move everything)"), t("Contacts, photo, video, gaane, apps", "कॉन्टैक्ट्स, फ़ोटो, वीडियो, गाने, ऐप्स", "Contacts, photos, videos, music, apps")) { page.dismiss(); showClone() }
+        Kit.settingRow(this, g5, R.drawable.ic_send, t("DropSwift doosre ko do", "DropSwift दूसरे को दो", "Give DropSwift to a friend"), t("Bina internet, unke browser se install", "बिना इंटरनेट, उनके ब्राउज़र से इंस्टॉल", "No internet, installs from their browser")) { page.dismiss(); shareApp() }
+        box.addView(g5, LinearLayout.LayoutParams(-1, -2))
 
         Kit.section(this, box, "About")
         val g4 = Kit.group(this)
@@ -1812,6 +2263,19 @@ class MainActivity : Activity() {
                         chooseSendWay()
                     }
                 }
+            }
+            return
+        }
+        if (requestCode == Library.REQ_DELETE) {
+            if (resultCode == RESULT_OK) say(t("${library.pendingDelete.size} duplicate photo hata di.", "${library.pendingDelete.size} डुप्लिकेट फ़ोटो हटा दीं।", "Removed ${library.pendingDelete.size} duplicate photos."))
+            return
+        }
+        if (requestCode == REQ_BACKPICK) {
+            val uris = data?.getParcelableArrayListExtra<Uri>(PickerActivity.EXTRA_URIS)
+            val names = data?.getStringArrayListExtra(PickerActivity.EXTRA_NAMES)
+            val sizes = data?.getLongArrayExtra(PickerActivity.EXTRA_SIZES)
+            if (resultCode == RESULT_OK && uris != null && names != null && sizes != null && uris.size == names.size && sizes.size == uris.size) {
+                sendBack(uris.indices.map { Transfer.Item(uris[it], names[it], sizes[it]) })
             }
             return
         }
@@ -2020,6 +2484,7 @@ class MainActivity : Activity() {
         } else {
             say("Ready! Lene wale phone pe DropSwift → Receive → yeh QR scan karo. 3 ya zyada phone bhi ek-ek karke scan kar sakte hain.")
         }
+        if (shareAppMode) shareAppSteps()
         showLinkBand(gen, 0)
         startServers(gen, pass)
     }
@@ -2332,6 +2797,7 @@ class MainActivity : Activity() {
         serversUp = true
         holdWifi()
         startHostTicker(gen)
+        ui.postDelayed({ startRadarSender(gen) }, 600)
 
         thread(name = "ds-host") {
             try {
@@ -2374,7 +2840,7 @@ class MainActivity : Activity() {
         }
         val b = batch
         val opt = Transfer.SendOptions(
-            b.id, "${Build.MANUFACTURER} ${Build.MODEL}", hostPass, flag("compress"), flag("encrypt")
+            b.id, myLabel(), hostPass, flag("compress"), flag("encrypt")
         )
         val p = Progress()
         val my = synchronized(peer) {
@@ -2825,7 +3291,7 @@ class MainActivity : Activity() {
         gen: Int, port: Int, secret: String, firstOwner: InetAddress?, notFound: String,
         reacquire: () -> InetAddress?
     ) {
-        val device = "${Build.MANUFACTURER} ${Build.MODEL}"
+        val device = myLabel()
         receiverId = SecureRandom().nextLong()
         historyIn = true
         thread(name = "ds-join") {
@@ -2841,6 +3307,8 @@ class MainActivity : Activity() {
                 try {
                     val o = owner ?: reacquire() ?: throw java.io.IOException(notFound)
                     owner = o
+                    backOwner = o
+                    backSecret = secret
                     val sockets = Transfer.join(o, port, secret, device, receiverId) { c ->
                         track(c)
                         trackAttempt(c)
@@ -3377,6 +3845,32 @@ class MainActivity : Activity() {
         val rp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
         rp.topMargin = dp(10)
         doneBox.addView(row, rp)
+        val vcf = saved.firstOrNull { it.first.endsWith(".vcf", true) }
+        if (vcf != null) {
+            val imp = button(t("👥  Contacts import karo", "👥  कॉन्टैक्ट्स इंपोर्ट करो", "👥  Import contacts"), Color.parseColor("#263650"), Color.WHITE)
+            imp.setOnClickListener {
+                try {
+                    startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(vcf.second, "text/x-vcard").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+                } catch (_: Exception) {
+                    say(Lang.tr("is file ko kholne wala koi app phone mein nahi hai."))
+                }
+            }
+            val ip = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(52))
+            ip.topMargin = dp(10)
+            doneBox.addView(imp, ip)
+        }
+        if (historyIn && active && backOwner != null) {
+            val back = button(t("↩  Wapas bhejo", "↩  वापस भेजो", "↩  Send back"), Color.parseColor("#1B2740"), Kit.CYAN)
+            back.setOnClickListener {
+                try {
+                    startActivityForResult(Intent(this, PickerActivity::class.java), REQ_BACKPICK)
+                } catch (_: Exception) {
+                }
+            }
+            val bp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(52))
+            bp.topMargin = dp(10)
+            doneBox.addView(back, bp)
+        }
         doneBox.visibility = View.VISIBLE
     }
 
@@ -3465,6 +3959,12 @@ class MainActivity : Activity() {
         }
         closeAll()
         endHotspot()
+        Radar.stopSender(this)
+        Radar.stopScan(this)
+        Radar.cancelAsk()
+        shareAppMode = false
+        backOwner = null
+        backSecret = ""
         leaveGroup { }
         qrView.visibility = View.GONE
         altView.visibility = View.GONE
@@ -3512,6 +4012,7 @@ class MainActivity : Activity() {
         private const val REQ_PERMISSION = 11
         private const val REQ_PICK = 12
         private const val REQ_INPICK = 16
+        private const val REQ_BACKPICK = 17
         private const val REQ_NOTIFY = 13
         private const val REQ_FOLDER = 14
         private const val REQ_SAVE_TREE = 15

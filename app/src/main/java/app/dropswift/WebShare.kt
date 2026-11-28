@@ -96,6 +96,7 @@ class WebShare(
             var range: String? = null
             var agent = ""
             var length = -1L
+            var sha: String? = null
             while (true) {
                 val h = readLine(inp) ?: break
                 if (h.isEmpty()) break
@@ -103,6 +104,7 @@ class WebShare(
                 if (lower.startsWith("range:")) range = h.substring(6).trim()
                 if (lower.startsWith("user-agent:")) agent = h.substring(11).trim()
                 if (lower.startsWith("content-length:")) length = h.substring(15).trim().toLongOrNull() ?: -1L
+                if (lower.startsWith("x-sha256:")) sha = h.substring(9).trim().lowercase(Locale.US)
             }
             val parts = request.split(" ")
             if (parts.size < 2) return
@@ -131,7 +133,7 @@ class WebShare(
                     return
                 }
                 lastClient = deviceFrom(agent)
-                receiveUpload(inp, out, URLDecoder.decode(rest.substring(3), "UTF-8"), length)
+                receiveUpload(inp, out, URLDecoder.decode(rest.substring(3), "UTF-8"), length, sha)
                 return
             }
             if (rest.isEmpty()) {
@@ -164,6 +166,7 @@ class WebShare(
         agent.contains("iPad") -> "iPad"
         agent.contains("Windows") -> "Windows laptop"
         agent.contains("Macintosh") -> "Mac"
+        agent.startsWith("DropSwift ") -> agent.removePrefix("DropSwift ")
         agent.contains("Android") -> "Android browser"
         else -> "Browser"
     }
@@ -220,11 +223,12 @@ next()};
         out.flush()
     }
 
-    private fun receiveUpload(inp: InputStream, out: OutputStream, rawName: String, length: Long) {
+    private fun receiveUpload(inp: InputStream, out: OutputStream, rawName: String, length: Long, sha: String? = null) {
         val name = Transfer.cleanName(rawName)
         val uri = Transfer.newDownload(ctx, name)
         var ok = false
         upActive.incrementAndGet()
+        val md = java.security.MessageDigest.getInstance("SHA-256")
         try {
             val os = ctx.contentResolver.openOutputStream(uri) ?: throw IOException("cannot create")
             os.use { o ->
@@ -234,9 +238,14 @@ next()};
                     val n = inp.read(buf, 0, minOf(buf.size.toLong(), left).toInt())
                     if (n < 0) throw IOException("upload cut")
                     o.write(buf, 0, n)
+                    md.update(buf, 0, n)
                     upBytes.addAndGet(n.toLong())
                     left -= n
                 }
+            }
+            if (sha != null && md.digest().joinToString("") { "%02x".format(it) } != sha) {
+                simple(out, 422, "Integrity failed")
+                return
             }
             Storage.finish(ctx, uri)
             ok = true
