@@ -190,6 +190,7 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         installCrashCatcher()
+        val langChosen = Lang.load(this)
         buildScreen()
         p2p = getSystemService(Context.WIFI_P2P_SERVICE) as? WifiP2pManager
         channel = p2p?.initialize(this, mainLooper, null)
@@ -205,6 +206,7 @@ class MainActivity : Activity() {
         if (!showLastCrash()) {
             say("Namaste! File bhejni hai ya leni hai?\nButton dabao, ya neeche likh ke bolo: \"video bhejo\".")
         }
+        if (!langChosen) ui.postDelayed({ chooseLanguage(true) }, 300)
     }
 
     /** If the app dies, keep the reason in a small file and show it on the next start. */
@@ -379,12 +381,12 @@ class MainActivity : Activity() {
 
         val actionRow = LinearLayout(this)
         actionRow.orientation = LinearLayout.HORIZONTAL
-        btnSend = iconButton("Send files", R.drawable.ic_send, rounded(mint, 16), Color.parseColor("#04130C"))
+        btnSend = iconButton(t("Send files", "भेजो", "Send files"), R.drawable.ic_send, rounded(mint, 16), Color.parseColor("#04130C"))
         btnSend.setOnClickListener { onSendClicked() }
         val sendP = LinearLayout.LayoutParams(0, dp(58), 1f)
         sendP.rightMargin = dp(6)
         actionRow.addView(btnSend, sendP)
-        btnReceive = iconButton("Receive files", R.drawable.ic_receive, outlined(Color.parseColor("#1B2740"), Color.parseColor("#263650"), 16), Color.WHITE)
+        btnReceive = iconButton(t("Receive files", "लो", "Receive files"), R.drawable.ic_receive, outlined(Color.parseColor("#1B2740"), Color.parseColor("#263650"), 16), Color.WHITE)
         btnReceive.setOnClickListener { onReceiveClicked() }
         val recvP = LinearLayout.LayoutParams(0, dp(58), 1f)
         recvP.leftMargin = dp(6)
@@ -400,7 +402,7 @@ class MainActivity : Activity() {
         askRow.setPadding(dp(12), dp(4), dp(6), dp(4))
         askRow.addView(icon(R.drawable.ic_search, mint, 22))
         askInput = EditText(this)
-        askInput.hint = "File ka naam likho, ya Swifty se bolo..."
+        askInput.hint = t("File ka naam likho, ya Swifty se pucho...", "फ़ाइल का नाम लिखो, या Swifty से पूछो...", "Type a file name, or ask Swifty...")
         askInput.setHintTextColor(Color.parseColor("#71829B"))
         askInput.setTextColor(Color.WHITE)
         askInput.textSize = 15f
@@ -416,7 +418,7 @@ class MainActivity : Activity() {
             } else false
         }
         askRow.addView(askInput, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        val btnAsk = button("Dhoondo", Color.parseColor("#263650"), mint)
+        val btnAsk = button(t("Pucho", "पूछो", "Ask"), Color.parseColor("#263650"), mint)
         btnAsk.textSize = 14f
         btnAsk.setOnClickListener { onAsk() }
         askRow.addView(btnAsk, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(44)))
@@ -444,13 +446,13 @@ class MainActivity : Activity() {
         recentHead.orientation = LinearLayout.HORIZONTAL
         recentHead.gravity = Gravity.CENTER_VERTICAL
         val recentTitle = TextView(this)
-        recentTitle.text = "Recent Transfers"
+        recentTitle.text = t("Recent Transfers", "हाल के ट्रांसफ़र", "Recent Transfers")
         recentTitle.textSize = 18f
         recentTitle.typeface = Typeface.DEFAULT_BOLD
         recentTitle.setTextColor(Color.WHITE)
         recentHead.addView(recentTitle, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         val viewAll = TextView(this)
-        viewAll.text = "View all ›"
+        viewAll.text = t("Sab dekho ›", "सब देखो ›", "View all ›")
         viewAll.textSize = 14f
         viewAll.setTextColor(mint)
         viewAll.setPadding(dp(8), dp(6), 0, dp(6))
@@ -471,7 +473,7 @@ class MainActivity : Activity() {
         trust.setPadding(dp(14), dp(12), dp(14), dp(12))
         trust.addView(icon(R.drawable.ic_shield, mint, 26))
         val trustText = TextView(this)
-        trustText.text = "Secure. Fast. Private.\nFile seedhi phone se phone, har file SHA-256 se jaanchi hui."
+        trustText.text = t("Secure. Fast. Private.\nFile seedhi phone se phone, har file SHA-256 se jaanchi hui.", "सुरक्षित. तेज़. प्राइवेट.\nफ़ाइल सीधी फ़ोन से फ़ोन, हर फ़ाइल SHA-256 से जाँची हुई।", "Secure. Fast. Private.\nFiles go phone to phone, every file checked with SHA-256.")
         trustText.textSize = 13f
         trustText.setTextColor(grey)
         trustText.setPadding(dp(12), 0, 0, 0)
@@ -503,7 +505,7 @@ class MainActivity : Activity() {
         altView.setOnClickListener { toggleBrowserQr() }
         root.addView(altView, wide)
 
-        btnAddMore = button("+ Aur file jodo", Color.parseColor("#263650"), Color.WHITE)
+        btnAddMore = button(t("+ Aur file jodo", "+ और फ़ाइल जोड़ो", "+ Add more files"), Color.parseColor("#263650"), Color.WHITE)
         btnAddMore.textSize = 15f
         btnAddMore.visibility = View.GONE
         btnAddMore.setOnClickListener {
@@ -532,7 +534,7 @@ class MainActivity : Activity() {
         checkCircle.setPadding(dp(26), dp(26), dp(26), dp(26))
         successBox.addView(checkCircle, LinearLayout.LayoutParams(dp(120), dp(120)))
         successTitle = text(26f, Color.WHITE, true)
-        successTitle.text = "Transfer Complete"
+        successTitle.text = t("Transfer Complete", "ट्रांसफ़र पूरा", "Transfer Complete")
         successTitle.setPadding(0, dp(12), 0, 0)
         successBox.addView(successTitle, wide)
         root.addView(successBox, wide)
@@ -598,17 +600,17 @@ class MainActivity : Activity() {
 
         val ctrlRow = LinearLayout(this)
         ctrlRow.orientation = LinearLayout.HORIZONTAL
-        btnPause = button("Ⅱ  Pause", Color.TRANSPARENT, mint)
+        btnPause = button(t("Ⅱ  Pause", "Ⅱ  रोको", "Ⅱ  Pause"), Color.TRANSPARENT, mint)
         btnPause.background = outlined(surface, Color.parseColor("#2E4A3E"), 14)
         btnPause.visibility = View.GONE
         btnPause.setOnClickListener { togglePause() }
         val pauseParams = LinearLayout.LayoutParams(0, dp(54), 1f)
         pauseParams.rightMargin = dp(6)
         ctrlRow.addView(btnPause, pauseParams)
-        btnCancel = button("✕  Cancel", Color.TRANSPARENT, Color.parseColor("#FF8A8A"))
+        btnCancel = button(t("✕  Cancel", "✕  रद्द करो", "✕  Cancel"), Color.TRANSPARENT, Color.parseColor("#FF8A8A"))
         btnCancel.background = outlined(Color.parseColor("#2A1820"), Color.parseColor("#6B2A36"), 14)
         btnCancel.visibility = View.GONE
-        btnCancel.setOnClickListener { stopEverything(if (hosting) "Band kar diya." else "Theek hai, rok diya.") }
+        btnCancel.setOnClickListener { stopEverything(Lang.tr(if (hosting) "Band kar diya." else "Theek hai, rok diya.")) }
         val cancelP = LinearLayout.LayoutParams(0, dp(54), 1f)
         cancelP.leftMargin = dp(6)
         ctrlRow.addView(btnCancel, cancelP)
@@ -627,7 +629,7 @@ class MainActivity : Activity() {
 
         root.addView(gap(18))
         logToggle = text(12f, Color.parseColor("#71829B"))
-        logToggle.text = "Show details"
+        logToggle.text = t("Show details", "विवरण दिखाओ", "Show details")
         logToggle.setPadding(dp(8), dp(8), dp(8), dp(8))
         logToggle.setOnClickListener { showLog(logView.visibility != View.VISIBLE) }
         root.addView(logToggle, wide)
@@ -668,9 +670,9 @@ class MainActivity : Activity() {
             item.setOnClickListener { onClick() }
             nav.addView(item, LinearLayout.LayoutParams(0, dp(52), 1f))
         }
-        navItem("Home", R.drawable.ic_home, mint) { scroll.smoothScrollTo(0, 0) }
-        navItem("Transfers", R.drawable.ic_transfers, grey) { showHistory() }
-        navItem("Settings", R.drawable.ic_settings, grey) { showSettings() }
+        navItem(t("Home", "होम", "Home"), R.drawable.ic_home, mint) { scroll.smoothScrollTo(0, 0) }
+        navItem(t("Transfers", "ट्रांसफ़र", "Transfers"), R.drawable.ic_transfers, grey) { showHistory() }
+        navItem(t("Settings", "सेटिंग्स", "Settings"), R.drawable.ic_settings, grey) { showSettings() }
 
         val screen = LinearLayout(this)
         screen.orientation = LinearLayout.VERTICAL
@@ -687,7 +689,7 @@ class MainActivity : Activity() {
         val list = History.list(applicationContext).take(3)
         if (list.isEmpty()) {
             val empty = text(14f, Color.parseColor("#9AA9BD"))
-            empty.text = "📂\nAbhi koi transfer nahi.\nSend ya Receive dabao."
+            empty.text = t("📂\nAbhi koi transfer nahi.\nSend ya Receive dabao.", "📂\nअभी कोई ट्रांसफ़र नहीं।\nभेजो या लो दबाओ।", "📂\nNo transfers yet.\nTap Send or Receive.")
             empty.background = outlined(Color.parseColor("#151C2E"), Color.parseColor("#263650"), 16)
             empty.setPadding(dp(14), dp(18), dp(14), dp(18))
             recentBox.addView(empty)
@@ -697,7 +699,7 @@ class MainActivity : Activity() {
         for (e in list) {
             val row = TextView(this)
             val mark = if (e.ok) "✓" else "✗"
-            val dir = if (e.incoming) "Received" else "Sent"
+            val dir = if (e.incoming) t("Aayi", "आई", "Received") else t("Bheji", "भेजी", "Sent")
             row.text = "$mark $dir · ${e.who}\n${e.files} file · ${size(e.bytes)} · ${fmt.format(Date(e.time))}"
             row.textSize = 13f
             row.setTextColor(if (e.ok) Color.parseColor("#C8D7E9") else Color.parseColor("#FF9A9A"))
@@ -714,13 +716,35 @@ class MainActivity : Activity() {
 
     /** Swifty says something in the bubble. */
     private fun say(s: String) {
-        ui.post { statusView.text = s }
+        val shown = Lang.tr(s)
+        lastSaid = shown
+        ui.post { statusView.text = shown }
         log("> $s")
     }
 
-    private fun phoneFault(s: String) = "Phone ki dikkat: $s"
-    private fun appFault(s: String) = "App ki dikkat: $s"
-    private fun netFault(s: String) = "Network ki dikkat: $s"
+    private var lastSaid = ""
+    /** Last thing that went wrong, so Swifty can explain it when asked. */
+    private var lastProblem = ""
+
+    private fun t(hinglish: String, hindi: String, english: String) = Lang.t(hinglish, hindi, english)
+
+    private fun phoneFault(s: String): String {
+        val m = t("Phone ki dikkat: ", "फ़ोन की दिक्कत: ", "Phone problem: ") + Lang.tr(s)
+        lastProblem = m
+        return m
+    }
+
+    private fun appFault(s: String): String {
+        val m = t("App ki dikkat: ", "ऐप की दिक्कत: ", "App problem: ") + Lang.tr(s)
+        lastProblem = m
+        return m
+    }
+
+    private fun netFault(s: String): String {
+        val m = t("Network ki dikkat: ", "नेटवर्क की दिक्कत: ", "Network problem: ") + Lang.tr(s)
+        lastProblem = m
+        return m
+    }
 
     /** Turns a technical failure into plain words and says whose problem it is. */
     private fun diagnose(e: Throwable): String {
@@ -820,26 +844,44 @@ class MainActivity : Activity() {
             return
         }
         log("you: $raw")
-        val t = " " + raw.lowercase(Locale.US).replace(Regex("[^a-z0-9\\u0900-\\u097f ]"), " ") + " "
-        fun has(vararg words: String) = words.any { t.contains(" $it") }
+        askInput.setText("")
+        val q = " " + raw.lowercase(Locale.US).replace(Regex("[^a-z0-9\\u0900-\\u097f ]"), " ") + " "
+        fun has(vararg words: String) = words.any { q.contains(" $it") }
 
-        val wantsHelp = has("help", "madad", "kaise", "kese", "kya kar", "samjha", "how")
-        val wantsSpeed = has("speed", "slow", "dheem", "dhim", "tez", "fast")
-        val wantsFar = has("door", "dur ", "internet", "online", "far")
-        val wantsApple = has("iphone", "ipad", "laptop", "computer", "pc ", "mac ", "windows")
-        val wantsWhere = has("kahan", "kaha ", "where", "folder") && has("file", "save", "gayi", "gaya", "aayi")
-        val wantsReceive = has("receive", "lena", "leni", "le lo", "lelo", "mangw", "aa rahi", "aane", "lunga", "lungi")
-        val wantsSend = has("bhej", "send", "share", "de do", "dedo", "dena", "transfer")
+        val wantsLang = has("language", "bhasha", "भाषा", "english", "hindi", "हिंदी", "hinglish", "angrezi", "अंग्रेज़ी")
+        val wantsHelp = has("help", "madad", "मदद", "kaise", "kese", "कैसे", "kya kar", "samjha", "how")
+        val wantsSlow = has("slow", "dheem", "dhim", "धीम", "late", "der ", "der laga", "atak", "अटक", "ruk", "hang", "jaldi nahi", "jaldi nhi")
+        val wantsFail = has("nahi ho", "nhi ho", "nahi aa", "nhi aa", "नहीं हो", "नहीं आ", "jud nahi", "jud nhi", "connect nahi", "connect nhi",
+            "not work", "not connect", "fail", "problem", "dikkat", "दिक्कत", "error", "kyu nahi", "kyon nahi", "kyun nahi", "scan nahi", "toot", "टूट")
+        val wantsSpeed = has("speed", "स्पीड", "tez", "तेज़", "fast", "badh", "बढ़")
+        val wantsFar = has("door", "dur ", "दूर", "internet", "इंटरनेट", "online", "far")
+        val wantsApple = has("iphone", "ipad", "laptop", "लैपटॉप", "computer", "pc ", "mac ", "windows")
+        val wantsWhere = has("kahan", "kaha ", "कहाँ", "where", "folder") && has("file", "फ़ाइल", "save", "gayi", "gaya", "aayi", "गई", "आई")
+        val wantsReceive = has("receive", "lena", "leni", "लेनी", "लेना", "le lo", "lelo", "mangw", "aa rahi", "aane", "lunga", "lungi")
+        val wantsSend = has("bhej", "भेज", "send", "share", "de do", "dedo", "dena", "transfer")
         val wantsGoogle = has("google", "search karo", "net pe dekh", "internet pe dekh")
-        val wantsSafe = has("safe", "secure", "suraksh", "hack", "privacy", "chori")
+        val wantsSafe = has("safe", "secure", "suraksh", "सुरक्ष", "hack", "privacy", "chori")
         val wantsHowMany = has("kitne phone", "kitne log", "how many", "ek saath kitne")
-        val wantsNoNet = has("bina internet", "without internet", "net chahiye", "internet chahiye", "data lagega", "data lagta")
+        val wantsNoNet = has("bina internet", "without internet", "net chahiye", "internet chahiye", "data lagega", "data lagta", "बिना इंटरनेट")
+        val wantsWho = has("kisne banaya", "kisne bana", "who made", "creator", "किसने बनाया", "banane wala")
         val isQuestion = raw.contains("?") || has(
             "kya", "kyun", "kyu", "kyon", "kaise", "kese", "kab", "kaun", "kon", "kitna", "kitni", "kitne",
-            "what", "why", "how", "when", "which", "who", "matlab", "meaning"
+            "what", "why", "how", "when", "which", "who", "matlab", "meaning", "क्या", "क्यों", "कैसे"
         )
 
         when {
+            wantsLang -> {
+                when {
+                    has("english", "angrezi", "अंग्रेज़ी") -> setLanguage(Lang.ENGLISH)
+                    has("hinglish") -> setLanguage(Lang.HINGLISH)
+                    has("hindi", "हिंदी") -> setLanguage(Lang.HINDI)
+                    else -> chooseLanguage(false)
+                }
+            }
+            wantsWho -> say(t("DropSwift Himanshu ne banaya hai.", "DropSwift को Himanshu ने बनाया है।", "DropSwift was made by Himanshu."))
+            (wantsSlow || wantsFail) && active -> speedNow()
+            wantsSlow || (wantsFail && (wantsReceive || has("scan", "qr", "jud", "connect", "aa ", "aati", "aata"))) -> receiveHelp()
+            wantsFail && lastProblem.isNotEmpty() -> say(t("Pichhli dikkat yeh thi: ", "पिछली दिक्कत यह थी: ", "The last problem was: ") + lastProblem)
             active -> say("Abhi ek kaam chal raha hai. Khatam hone do, ya Cancel/Band karo dabao.")
             wantsGoogle -> openGoogle(raw.replace(Regex("(?i)google( pe| par| se)?|search karo|dhoondo|dhundo"), " ").trim())
             wantsSafe -> say("Paas wale mode mein file seedhi phone se phone jaati hai, kisi server pe nahi. Har baar naya random password wala link banta hai, sirf QR scan karne wala jud sakta hai, aur har file SHA-256 se jaanchi jaati hai.")
@@ -847,7 +889,7 @@ class MainActivity : Activity() {
             wantsNoNet -> say("Paas wale mode mein internet ya data bilkul nahi lagta, bas dono phone ka Wi-Fi on hona chahiye. Internet sirf 'Bahut door' wale mode mein lagta hai.")
             wantsWhere -> say("Aayi hui files phone ke Download/DropSwift folder mein hoti hain. Ho jaane ke baad list mein naam pe dabao toh seedha khul jayegi.")
             wantsApple -> say("iPhone ya laptop pe app nahi chahiye. Is phone pe Send files dabao, file chuno, 'Paas mein' chuno. Phir QR ke neeche 'iPhone ya laptop' dabao, main steps bataunga.")
-            wantsSpeed -> say("Speed ke liye: 1) dono phone paas rakho, 2) dono ko ghar ke Wi-Fi router se disconnect karo, 3) battery saver band karo, 4) jo phone tez hai usse bhejo. Ek saath 3 phone lenge toh speed teeno mein bantegi.")
+            wantsSpeed -> speedHelp()
             wantsHelp && !wantsSend && !wantsReceive -> say("Bhejne ke liye: Send files dabao, file chuno, QR dikhega. Lene wala: Receive files dabake woh QR scan kare, file aa jayegi. Ek QR ko 3 ya zyada phone scan kar sakte hain.")
             wantsReceive && !wantsSend -> {
                 if (wantsFar) {
@@ -859,27 +901,161 @@ class MainActivity : Activity() {
                 }
             }
             wantsSend -> {
-                val name = fileWords(t)
-                if (name.length >= 2) {
-                    findFiles(name)
-                } else {
-                    onSendClicked()
-                }
+                val name = fileWords(q)
+                if (name.length >= 2) findFiles(name) else onSendClicked()
             }
             isQuestion && !wantsHelp -> offerGoogle(raw)
             else -> findFiles(raw)
         }
     }
 
+    /** One check line: ✓ when fine, ✗ with what to do when not. */
+    private class Check(val ok: Boolean, val text: String)
+
+    /** Everything on this phone that can stop or slow a receive, in plain words. */
+    private fun phoneChecks(): List<Check> {
+        val out = ArrayList<Check>()
+        val wifi = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+        if (p2p == null || channel == null) {
+            out.add(Check(false, t("Is phone mein Wi-Fi Direct nahi hai. 'Hotspot ya same Wi-Fi' ya internet mode use karo.", "इस फ़ोन में Wi-Fi Direct नहीं है। 'हॉटस्पॉट या एक ही Wi-Fi' या इंटरनेट मोड इस्तेमाल करो।", "This phone has no Wi-Fi Direct. Use 'Hotspot or same Wi-Fi' or internet mode.")))
+        }
+        out.add(
+            if (wifi.isWifiEnabled) Check(true, t("Wi-Fi on hai", "Wi-Fi चालू है", "Wi-Fi is on"))
+            else Check(false, t("Wi-Fi band hai. On karo (internet ki zaroorat nahi).", "Wi-Fi बंद है। चालू करो (इंटरनेट की ज़रूरत नहीं)।", "Wi-Fi is off. Turn it on (no internet needed)."))
+        )
+        val perm = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.NEARBY_WIFI_DEVICES else Manifest.permission.ACCESS_FINE_LOCATION
+        out.add(
+            if (checkSelfPermission(perm) == PackageManager.PERMISSION_GRANTED) Check(true, t("Paas ke phone ki ijazat mili hui hai", "पास के फ़ोन की इजाज़त मिली हुई है", "Nearby devices permission granted"))
+            else Check(false, t("Paas ke phone dhoondne ki ijazat nahi di. Receive dabake 'Allow' karo.", "पास के फ़ोन ढूँढने की इजाज़त नहीं दी। Receive दबाकर 'Allow' करो।", "Nearby devices permission missing. Tap Receive and choose Allow."))
+        )
+        if (Build.VERSION.SDK_INT < 33) {
+            try {
+                val lm = getSystemService(Context.LOCATION_SERVICE) as android.location.LocationManager
+                val on = if (Build.VERSION.SDK_INT >= 28) lm.isLocationEnabled else true
+                out.add(
+                    if (on) Check(true, t("Location on hai", "लोकेशन चालू है", "Location is on"))
+                    else Check(false, t("Location band hai. Is Android pe Wi-Fi Direct ke liye Location on chahiye.", "लोकेशन बंद है। इस Android पर Wi-Fi Direct के लिए लोकेशन चालू चाहिए।", "Location is off. This Android version needs Location on for Wi-Fi Direct."))
+                )
+            } catch (_: Throwable) {
+            }
+        }
+        try {
+            val info = wifi.connectionInfo
+            val onRouter = info != null && info.networkId != -1
+            if (onRouter) {
+                val f = info.frequency
+                out.add(
+                    Check(
+                        false,
+                        t("Phone ghar ke Wi-Fi router se bhi juda hai (${if (f >= 4900) "5" else "2.4"} GHz). Isse link ka channel bant jata hai aur speed aadhi ho sakti hai. Transfer ke waqt router 'Forget/Disconnect' karo.",
+                            "फ़ोन घर के Wi-Fi राउटर से भी जुड़ा है (${if (f >= 4900) "5" else "2.4"} GHz)। इससे चैनल बँट जाता है और स्पीड आधी हो सकती है। ट्रांसफ़र के समय राउटर से डिस्कनेक्ट करो।",
+                            "This phone is also on a home router (${if (f >= 4900) "5" else "2.4"} GHz). That splits the radio and can halve the speed. Disconnect from the router while transferring.")
+                    )
+                )
+            } else {
+                out.add(Check(true, t("Kisi router se juda nahi (sabse tez)", "किसी राउटर से जुड़ा नहीं (सबसे तेज़)", "Not on a router (fastest)")))
+            }
+            if (!wifi.is5GHzBandSupported) {
+                out.add(Check(false, t("Is phone mein 5 GHz nahi hai, toh speed 2.4 GHz tak hi rahegi (lagbhag 3-8 MB/s).", "इस फ़ोन में 5 GHz नहीं है, तो स्पीड 2.4 GHz तक ही रहेगी (लगभग 3-8 MB/s)।", "This phone has no 5 GHz, so speed stays at 2.4 GHz levels (about 3-8 MB/s).")))
+            }
+        } catch (_: Throwable) {
+        }
+        try {
+            val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+            out.add(
+                if (pm.isPowerSaveMode) Check(false, t("Battery saver on hai. Band karo, yeh Wi-Fi ko dheema kar deta hai.", "बैटरी सेवर चालू है। बंद करो, यह Wi-Fi को धीमा कर देता है।", "Battery saver is on. Turn it off, it slows Wi-Fi."))
+                else Check(true, t("Battery saver band hai", "बैटरी सेवर बंद है", "Battery saver is off"))
+            )
+        } catch (_: Throwable) {
+        }
+        try {
+            val bi = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+            if (bi != null) {
+                val temp = bi.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) / 10.0
+                val level = bi.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) * 100 / maxOf(1, bi.getIntExtra(BatteryManager.EXTRA_SCALE, 100))
+                if (temp >= 42.0) out.add(Check(false, t("Phone garam hai (${temp.toInt()}°C). Garam phone apni speed khud kam kar deta hai. Cover hatao, thanda hone do.", "फ़ोन गरम है (${temp.toInt()}°C)। गरम फ़ोन अपनी स्पीड खुद कम कर देता है। कवर हटाओ, ठंडा होने दो।", "The phone is hot (${temp.toInt()}°C) and throttles itself. Remove the case and let it cool.")))
+                if (level in 0..15) out.add(Check(false, t("Battery $level% hai. Kam battery pe phone speed ghata deta hai, charger lagao.", "बैटरी $level% है। कम बैटरी पर फ़ोन स्पीड घटा देता है, चार्जर लगाओ।", "Battery is at $level%. Phones slow down on low battery; plug in.")))
+            }
+        } catch (_: Throwable) {
+        }
+        try {
+            val free = StatFs(Environment.getExternalStorageDirectory().path).availableBytes
+            out.add(
+                if (free < 2L * 1024 * 1024 * 1024) Check(false, t("Sirf ${size(free)} jagah bachi hai. Badi file ke liye jagah khaali karo.", "सिर्फ़ ${size(free)} जगह बची है। बड़ी फ़ाइल के लिए जगह खाली करो।", "Only ${size(free)} free. Free up space for big files."))
+                else Check(true, t("Jagah kaafi hai (${size(free)} khaali)", "जगह काफ़ी है (${size(free)} खाली)", "Enough space (${size(free)} free)"))
+            )
+        } catch (_: Throwable) {
+        }
+        return out
+    }
+
+    /** Swifty checks this phone and explains why receiving fails or is slow. */
+    private fun receiveHelp() {
+        val checks = phoneChecks()
+        val bad = checks.filter { !it.ok }
+        val sb = StringBuilder()
+        for (c in checks) sb.append(if (c.ok) "✓  " else "✗  ").append(c.text).append("\n\n")
+        if (lastProblem.isNotEmpty()) {
+            sb.append(t("Pichhli baar: ", "पिछली बार: ", "Last time: ")).append(lastProblem).append("\n\n")
+        }
+        val last = History.list(applicationContext).firstOrNull()
+        if (last != null && last.ok && last.mbps > 0) {
+            sb.append(t("Pichhla transfer: ", "पिछला ट्रांसफ़र: ", "Last transfer: ")).append(String.format(Locale.US, "%.1f MB/s", last.mbps)).append("\n\n")
+        }
+        sb.append(
+            t("Doosre phone pe bhi: DropSwift khula rakho, QR wali screen band mat karo, dono phone 1-2 m paas, beech mein deewar nahi. Dono pe same naya DropSwift ho.",
+                "दूसरे फ़ोन पर भी: DropSwift खुला रखो, QR वाली स्क्रीन बंद मत करो, दोनों फ़ोन 1-2 मीटर पास, बीच में दीवार नहीं। दोनों पर एक ही नया DropSwift हो।",
+                "On the other phone too: keep DropSwift and its QR screen open, keep the phones within 1-2 m with no wall between, and use the same new DropSwift on both.")
+        )
+        say(
+            if (bad.isEmpty()) t("Is phone mein sab theek hai. Dikkat doosre phone ya doori mein ho sakti hai, neeche dekho.", "इस फ़ोन में सब ठीक है। दिक्कत दूसरे फ़ोन या दूरी में हो सकती है, नीचे देखो।", "Everything looks fine on this phone. The issue may be the other phone or distance; see below.")
+            else t("${bad.size} cheez mili jo receive ko rok ya dheema kar sakti hain:\n", "${bad.size} चीज़ें मिलीं जो receive को रोक या धीमा कर सकती हैं:\n", "Found ${bad.size} thing(s) that can block or slow receiving:\n") + bad.joinToString("\n") { "✗ " + it.text }
+        )
+        Kit.ask(
+            this, t("Swifty ki jaanch", "Swifty की जाँच", "Swifty's check-up"), sb.toString().trim(),
+            t("Samajh gaya", "समझ गया", "Got it"), {},
+            third = t("Wi-Fi settings kholo", "Wi-Fi सेटिंग्स खोलो", "Open Wi-Fi settings"), onThird = {
+                try {
+                    startActivity(Intent(Settings.ACTION_WIFI_SETTINGS))
+                } catch (_: Exception) {
+                }
+            }
+        )
+    }
+
+    /** What speed to expect and how to get it. */
+    private fun speedHelp() {
+        val tips = t(
+            "1) Paas wala mode, 5 GHz (ya Auto) chuno.\n2) Dono phone 1-2 m paas, beech mein deewar ya body nahi.\n3) Dono phone ghar ke Wi-Fi router se disconnect karo.\n4) Battery saver band, phone thanda.\n5) Jo phone naya/tez hai usse bhejo.\n6) Ek saath kai phone lenge toh speed bantegi.\n7) Bahut saari chhoti files ho toh folder bhejo.\n\nAsli speed phone ki Wi-Fi chip pe tikti hai: naye phone 60-100 MB/s, purane ya sasta Wi-Fi 10-30 MB/s, 2.4 GHz 3-8 MB/s.",
+            "1) पास वाला मोड, 5 GHz (या ऑटो) चुनो।\n2) दोनों फ़ोन 1-2 मीटर पास, बीच में दीवार या शरीर नहीं।\n3) दोनों फ़ोन घर के Wi-Fi राउटर से हटाओ।\n4) बैटरी सेवर बंद, फ़ोन ठंडा।\n5) जो फ़ोन नया/तेज़ है उससे भेजो।\n6) एक साथ कई फ़ोन लेंगे तो स्पीड बँटेगी।\n7) बहुत सारी छोटी फ़ाइलें हों तो फ़ोल्डर भेजो।\n\nअसली स्पीड फ़ोन की Wi-Fi चिप पर टिकी है: नए फ़ोन 60-100 MB/s, पुराने 10-30 MB/s, 2.4 GHz 3-8 MB/s।",
+            "1) Use nearby mode with 5 GHz (or Auto).\n2) Keep phones 1-2 m apart with no wall or body between.\n3) Disconnect both from the home router.\n4) Battery saver off, phone cool.\n5) Send from the newer/faster phone.\n6) Several receivers share the speed.\n7) For many small files, send the folder.\n\nReal speed depends on the phone's Wi-Fi chip: new phones 60-100 MB/s, older ones 10-30 MB/s, 2.4 GHz 3-8 MB/s."
+        )
+        say(t("Speed badhane ke tareeke neeche hain.", "स्पीड बढ़ाने के तरीके नीचे हैं।", "Ways to get more speed are below."))
+        Kit.ask(this, t("Speed kaise badhaye", "स्पीड कैसे बढ़ाएँ", "Getting more speed"), tips, t("Theek hai", "ठीक है", "OK"), {},
+            third = t("Mera phone jaancho", "मेरा फ़ोन जाँचो", "Check my phone"), onThird = { receiveHelp() })
+    }
+
+    /** During a transfer: explain the current speed. */
+    private fun speedNow() {
+        val bad = phoneChecks().filter { !it.ok }
+        val now = String.format(Locale.US, "%.1f MB/s", emaSpeed)
+        val band = if (linkFreq >= 4900) "5 GHz" else if (linkFreq > 0) "2.4 GHz" else "?"
+        say(
+            t("Abhi $now ($band). ", "अभी $now ($band)। ", "Now $now ($band). ") +
+                (if (linkFreq in 1..4899) t("2.4 GHz link dheema hota hai; paas laake 5 GHz se bhejo. ", "2.4 GHz लिंक धीमा होता है; पास लाकर 5 GHz से भेजो। ", "2.4 GHz is slow; come closer and use 5 GHz. ") else "") +
+                (if (bad.isEmpty()) t("Is phone mein koi rukawat nahi mili. Phone paas laao, doosre phone ki battery saver band karo.", "इस फ़ोन में कोई रुकावट नहीं मिली। फ़ोन पास लाओ, दूसरे फ़ोन का बैटरी सेवर बंद करो।", "Nothing on this phone is slowing it. Bring the phones closer and turn off battery saver on the other one.")
+                else bad.joinToString(" ") { it.text })
+        )
+    }
+
     /** Swifty does not know the answer: offer to look it up on the web. */
     private fun offerGoogle(question: String) {
         say("Yeh mujhe pakka nahi pata. Google pe dhoond ke dikhaun?")
-        AlertDialog.Builder(this)
-            .setTitle("Google pe dhoondun?")
-            .setMessage(question)
-            .setPositiveButton("Haan, dhoondo") { _, _ -> openGoogle(question) }
-            .setNegativeButton("Nahi", null)
-            .show()
+        Kit.ask(
+            this, t("Google pe dhoondun?", "Google पर ढूँढूँ?", "Search Google?"), question,
+            t("Haan, dhoondo", "हाँ, ढूँढो", "Yes, search"), { openGoogle(question) },
+            t("Nahi", "नहीं", "No"), null
+        )
     }
 
     private fun openGoogle(question: String) {
@@ -924,7 +1100,7 @@ class MainActivity : Activity() {
 
     private fun showLog(show: Boolean) {
         logView.visibility = if (show) View.VISIBLE else View.GONE
-        logToggle.text = if (show) "Hide details" else "Show details"
+        logToggle.text = if (show) t("Hide details", "विवरण छुपाओ", "Hide details") else t("Show details", "विवरण दिखाओ", "Show details")
     }
 
     /** List of files that just arrived; tap one to open it. */
@@ -932,7 +1108,7 @@ class MainActivity : Activity() {
         receivedBox.removeAllViews()
         if (items.isEmpty()) return
         val head = text(14f, Color.WHITE, true)
-        head.text = "Aayi hui files (dabao toh khulegi)"
+        head.text = t("Aayi hui files (dabao toh khulegi)", "आई हुई फ़ाइलें (दबाओ तो खुलेगी)", "Received files (tap to open)")
         head.setPadding(0, dp(14), 0, dp(6))
         receivedBox.addView(head)
         for ((name, uri) in items.take(200)) {
@@ -952,7 +1128,7 @@ class MainActivity : Activity() {
         }
         if (items.size > 200) {
             val more = text(12f, Color.parseColor("#9AA9BD"))
-            more.text = "aur ${items.size - 200} files Download/DropSwift mein hain"
+            more.text = t("aur ${items.size - 200} files Download/DropSwift mein hain", "और ${items.size - 200} फ़ाइलें Download/DropSwift में हैं", "${items.size - 200} more files in Download/DropSwift")
             receivedBox.addView(more)
         }
     }
@@ -976,7 +1152,7 @@ class MainActivity : Activity() {
         btnSend.alpha = if (busy) 0.4f else 1f
         btnReceive.alpha = if (busy) 0.4f else 1f
         btnCancel.visibility = if (busy) View.VISIBLE else View.GONE
-        btnCancel.text = "Cancel"
+        btnCancel.text = t("✕  Cancel", "✕  रद्द करो", "✕  Cancel")
     }
 
     // --------------------------------------------------- find a file by name
@@ -1015,7 +1191,7 @@ class MainActivity : Activity() {
     }
 
     private fun runSearch(q: String) {
-        say("\"$q\" dhoond raha hoon...")
+        say(t("\"$q\" dhoond raha hoon...", "\"$q\" ढूँढ रहा हूँ...", "Searching \"$q\"..."))
         thread(name = "ds-search") {
             val found = ArrayList<Found>()
             var error: Throwable? = null
@@ -1058,10 +1234,10 @@ class MainActivity : Activity() {
             return
         }
         if (found.isEmpty()) {
-            say("\"$q\" naam ki koi file nahi mili. Naam ka chhota hissa likh ke dekho.")
+            say(t("\"$q\" naam ki koi file nahi mili. Naam ka chhota hissa likh ke dekho.", "\"$q\" नाम की कोई फ़ाइल नहीं मिली। नाम का छोटा हिस्सा लिखकर देखो।", "No file named \"$q\". Try a shorter part of the name."))
             return
         }
-        say("${found.size} file mili. Jo bhejni hai uspe dabao, phir neeche hara button dabao.")
+        say(t("${found.size} file mili. Jo bhejni hai uspe dabao, phir neeche hara button dabao.", "${found.size} फ़ाइल मिली। जो भेजनी है उस पर दबाओ, फिर नीचे हरा बटन दबाओ।", "Found ${found.size}. Tap the ones to send, then the green button."))
         for (f in found) {
             val row = TextView(this)
             row.text = "${f.name}\n${size(f.size)}  -  ${f.folder}"
@@ -1092,7 +1268,7 @@ class MainActivity : Activity() {
         if (selected.isEmpty()) {
             btnSendSelected.visibility = View.GONE
         } else {
-            btnSendSelected.text = "Chuni hui ${selected.size} file bhejo"
+            btnSendSelected.text = t("Chuni hui ${selected.size} file bhejo", "चुनी हुई ${selected.size} फ़ाइल भेजो", "Send ${selected.size} selected")
             btnSendSelected.visibility = View.VISIBLE
         }
     }
@@ -1118,37 +1294,16 @@ class MainActivity : Activity() {
 
     /** The phone's own pickers (folders, cloud files, anything our picker can't see). */
     private fun showSystemPicker() {
-        AlertDialog.Builder(this)
-            .setTitle(if (addingMore) "Aur kya jodna hai?" else "Kya bhejna hai?")
-            .setItems(
-                arrayOf(
-                    "Photos aur videos",
-                    "Documents (PDF, Word, Excel, PPT, text)",
-                    "Music / audio",
-                    "Apps (APK files)",
-                    "Koi bhi file",
-                    "Poora folder"
-                )
-            ) { _, which ->
-                when (which) {
-                    0 -> pickMedia()
-                    1 -> pickTyped(
-                        arrayOf(
-                            "application/pdf", "application/msword", "application/vnd.ms-excel", "application/vnd.ms-powerpoint",
-                            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-                            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                            "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-                            "application/vnd.oasis.opendocument.text", "application/rtf", "text/*"
-                        )
-                    )
-                    2 -> pickTyped(arrayOf("audio/*"))
-                    3 -> pickTyped(arrayOf("application/vnd.android.package-archive"))
-                    4 -> pickFiles()
-                    else -> pickFolder()
-                }
-            }
-            .setOnCancelListener { addingMore = false }
-            .show()
+        val adding = addingMore
+        Kit.sheet(
+            this, t("Phone ki apni list se chuno", "फ़ोन की अपनी लिस्ट से चुनो", "Pick with the phone's own picker"), null,
+            listOf(
+                Kit.Opt(R.drawable.ic_folder, t("Poora folder", "पूरा फ़ोल्डर", "Whole folder"), t("Andar ki saari files, folder ke saath", "अंदर की सारी फ़ाइलें, फ़ोल्डर के साथ", "Every file inside, keeping folders")) { pickFolder() },
+                Kit.Opt(R.drawable.ic_search, t("Koi bhi file", "कोई भी फ़ाइल", "Any file"), t("Drive, SD card, Downloads...", "Drive, SD कार्ड, Downloads...", "Drive, SD card, Downloads..."), Kit.CYAN) { pickFiles() },
+                Kit.Opt(R.drawable.ic_send, t("Photos aur videos (Google)", "फ़ोटो और वीडियो (Google)", "Photos and videos (Google)"), null, Kit.AMBER) { pickMedia() }
+            ),
+            onCancel = { if (adding) addingMore = false }
+        )
     }
 
     private fun pickTyped(mimes: Array<String>) {
@@ -1220,7 +1375,7 @@ class MainActivity : Activity() {
         val merged = batch.items + newItems.filter { it.uri !in known }
         setBatch(merged)
         web?.items = merged
-        say("${merged.size - known.size} file aur jod di (kul ${merged.size}). Jude hue phone ko sirf nayi files jayengi, naye phone sab payenge.")
+        say(t("${merged.size - known.size} file aur jod di (kul ${merged.size}). Jude hue phone ko sirf nayi files jayengi, naye phone sab payenge.", "${merged.size - known.size} फ़ाइल और जोड़ दी (कुल ${merged.size})। जुड़े फ़ोन को सिर्फ़ नई फ़ाइलें जाएँगी, नए फ़ोन सब पाएँगे।", "Added ${merged.size - known.size} files (${merged.size} total). Connected phones get only the new ones."))
     }
 
     private fun setBatch(items: List<Transfer.Item>) {
@@ -1233,27 +1388,44 @@ class MainActivity : Activity() {
 
     private fun onReceiveClicked() {
         if (active) return
-        val recents = recentSenders()
-        val labels = ArrayList<String>()
-        labels.add("Paas mein - uska QR scan karo")
-        for (r in recents) labels.add("↻ ${r.getString("n")} se dobara (bina QR)")
-        labels.add("iPhone ya laptop se lena (browser se)")
-        labels.add("Bahut door - internet code se")
-        AlertDialog.Builder(this)
-            .setTitle("Bhejne wala phone kahan hai?")
-            .setItems(labels.toTypedArray()) { _, which ->
-                when {
-                    which == 0 -> ensureNearby { openScanner() }
-                    which <= recents.size -> {
-                        val r = recents[which - 1]
-                        say("${r.getString("n")} se jud raha hoon. Us phone pe Send files karke QR wali screen khuli honi chahiye.")
-                        ensureNearby { joinNearby(r.getString("s"), r.getString("p")) }
-                    }
-                    which == recents.size + 1 -> ensureNearby { startHosting(WifiP2pConfig.GROUP_OWNER_BAND_5GHZ, true) }
-                    else -> startInternetReceive()
+        val opts = ArrayList<Kit.Opt>()
+        opts.add(
+            Kit.Opt(
+                R.drawable.ic_qr, t("Paas mein - QR scan karo", "पास में - QR स्कैन करो", "Nearby - scan QR"),
+                t("Sabse tez. Internet nahi lagta.", "सबसे तेज़। इंटरनेट नहीं लगता।", "Fastest. No internet needed."), Kit.MINT, t("TEZ", "तेज़", "FAST")
+            ) { ensureNearby { openScanner() } }
+        )
+        for (r in recentSenders()) {
+            val name = r.getString("n")
+            opts.add(
+                Kit.Opt(
+                    R.drawable.ic_refresh, t("$name se dobara", "$name से दोबारा", "Again from $name"),
+                    t("Bina QR, seedha judo", "बिना QR, सीधा जुड़ो", "No QR needed"), Kit.CYAN
+                ) {
+                    say(t("$name se jud raha hoon. Us phone pe Send karke QR wali screen khuli honi chahiye.", "$name से जुड़ रहा हूँ। उस फ़ोन पर Send करके QR वाली स्क्रीन खुली होनी चाहिए।", "Connecting to $name. Its QR screen must be open."))
+                    ensureNearby { joinNearby(r.getString("s"), r.getString("p")) }
                 }
-            }
-            .show()
+            )
+        }
+        opts.add(
+            Kit.Opt(
+                R.drawable.ic_laptop, t("iPhone ya laptop se", "iPhone या लैपटॉप से", "From iPhone or laptop"),
+                t("Unpe app nahi chahiye, browser se bhejo", "उन पर ऐप नहीं चाहिए, ब्राउज़र से भेजो", "No app needed there, they use a browser"), Kit.AMBER
+            ) { ensureNearby { startHosting(WifiP2pConfig.GROUP_OWNER_BAND_5GHZ, true) } }
+        )
+        opts.add(
+            Kit.Opt(
+                R.drawable.ic_globe, t("Bahut door - internet code", "बहुत दूर - इंटरनेट कोड", "Far away - internet code"),
+                t("Dono phone pe internet chahiye", "दोनों फ़ोन पर इंटरनेट चाहिए", "Both phones need internet"), Color.parseColor("#A78BFA")
+            ) { startInternetReceive() }
+        )
+        opts.add(
+            Kit.Opt(
+                R.drawable.ic_help, t("Receive nahi ho raha?", "Receive नहीं हो रहा?", "Receiving not working?"),
+                t("Swifty phone jaanch ke batayega", "Swifty फ़ोन जाँचकर बताएगा", "Swifty checks this phone and tells you"), Kit.RED
+            ) { receiveHelp() }
+        )
+        Kit.sheet(this, t("File lo", "फ़ाइल लो", "Receive files"), t("Bhejne wala phone kahan hai?", "भेजने वाला फ़ोन कहाँ है?", "Where is the sending phone?"), opts)
     }
 
     /** Phones this phone received from before; tap one to join it again without a QR. */
@@ -1313,109 +1485,186 @@ class MainActivity : Activity() {
         } catch (_: Exception) {
             "?"
         }
-        AlertDialog.Builder(this)
-            .setTitle("DropSwift")
-            .setMessage(
-                "Version $version\n\n" +
-                    "Banaya: Himanshu\n\n" +
-                    "Phone se phone file, bina internet. Har file SHA-256 se jaanchi hui, 100% original."
-            )
-            .setPositiveButton("Theek hai", null)
-            .setNeutralButton("GitHub") { _, _ ->
+        Kit.ask(
+            this, "⚡ DropSwift",
+            t("Version $version\n\nBanaya: Himanshu\n\nPhone se phone file, bina internet. Har file SHA-256 se jaanchi hui, 100% original.",
+                "वर्ज़न $version\n\nबनाया: Himanshu\n\nफ़ोन से फ़ोन फ़ाइल, बिना इंटरनेट। हर फ़ाइल SHA-256 से जाँची हुई, 100% ओरिजिनल।",
+                "Version $version\n\nMade by Himanshu\n\nPhone-to-phone files without internet. Every file checked with SHA-256, 100% original."),
+            t("Theek hai", "ठीक है", "OK"), {},
+            third = "GitHub", onThird = {
                 try {
                     startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/himanshu161106-crypto/dropswift")))
                 } catch (_: Exception) {
                 }
             }
-            .show()
+        )
+    }
+
+    /** Language sheet. On first launch it can't be skipped; picking one rebuilds the screen in that language. */
+    private fun chooseLanguage(first: Boolean) {
+        val opts = listOf(
+            Kit.Opt(R.drawable.ic_language, "Hinglish", "Hindi, English letters mein", Kit.MINT, if (Lang.code == Lang.HINGLISH && !first) "✓" else null) { setLanguage(Lang.HINGLISH) },
+            Kit.Opt(R.drawable.ic_language, "हिंदी", "देवनागरी में", Kit.AMBER, if (Lang.code == Lang.HINDI && !first) "✓" else null) { setLanguage(Lang.HINDI) },
+            Kit.Opt(R.drawable.ic_language, "English", "Everything in English", Kit.CYAN, if (Lang.code == Lang.ENGLISH && !first) "✓" else null) { setLanguage(Lang.ENGLISH) }
+        )
+        Kit.sheet(this, "Bhasha / भाषा / Language", "Swifty isi bhasha mein baat karega", opts, cancelable = !first)
+    }
+
+    private fun setLanguage(c: Int) {
+        val changed = c != Lang.code || settings.getInt("lang", -1) < 0
+        Lang.save(this, c)
+        if (!changed) return
+        if (active) {
+            say(t("Bhasha badal di. Transfer khatam hone ke baad poori screen nayi bhasha mein dikhegi.", "भाषा बदल दी। ट्रांसफ़र खत्म होने के बाद पूरी स्क्रीन नई भाषा में दिखेगी।", "Language changed. The whole screen switches after this transfer."))
+            return
+        }
+        recreate()
     }
 
     private fun showSettings() {
-        val recents = recentSenders()
-        fun onOff(b: Boolean) = if (b) "ON" else "OFF"
-        val items = arrayOf(
-            "Files kahan save hon: ${Storage.label(this)}",
-            "Compression (kamzor link pe chhota karke bhejo): ${onOff(flag("compress"))}",
-            "Encryption (extra suraksha): ${onOff(flag("encrypt"))}",
-            "Silent mode (chhupa notification, bina vibration): ${onOff(flag("silent"))}",
-            "Mera DropSwift password badlo",
-            "Yaad rakhe phone bhool jao (${recents.size})",
-            "About DropSwift"
-        )
-        AlertDialog.Builder(this)
-            .setTitle("Settings")
-            .setItems(items) { _, which ->
-                when (which) {
-                    0 -> AlertDialog.Builder(this)
-                        .setTitle("Files kahan save hon?")
-                        .setItems(arrayOf("Download/DropSwift (default)", "Apna folder chuno")) { _, w ->
-                            if (w == 0) {
-                                Storage.setTree(this, null)
-                                say("Ab files Download/DropSwift mein save hongi.")
-                            } else {
-                                try {
-                                    startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), REQ_SAVE_TREE)
-                                } catch (e: Exception) {
-                                    say(phoneFault("folder chunne wali screen nahi khul rahi."))
-                                }
-                            }
+        val box = LinearLayout(this)
+        box.orientation = LinearLayout.VERTICAL
+        box.setPadding(dp(16), dp(12), dp(16), dp(28))
+        val logo = text(30f, Kit.MINT, true)
+        logo.text = "⚡ DropSwift"
+        box.addView(logo, LinearLayout.LayoutParams(-1, -2))
+        val tag = text(14f, Kit.GREY)
+        tag.text = "Fast. Secure. Original."
+        box.addView(tag, LinearLayout.LayoutParams(-1, -2))
+        lateinit var page: android.app.Dialog
+
+        Kit.section(this, box, t("General aur storage", "सामान्य और स्टोरेज", "General & storage"))
+        val g1 = Kit.group(this)
+        lateinit var saveSub: TextView
+        saveSub = Kit.settingRow(this, g1, R.drawable.ic_folder, t("Files kahan save hon", "फ़ाइलें कहाँ सेव हों", "Save files to"), Storage.label(this)) {
+            Kit.sheet(
+                this, t("Files kahan save hon?", "फ़ाइलें कहाँ सेव हों?", "Where to save files?"), null,
+                listOf(
+                    Kit.Opt(R.drawable.ic_folder, "Download/DropSwift", t("Default, sabse aasaan", "डिफ़ॉल्ट, सबसे आसान", "Default, simplest")) {
+                        Storage.setTree(this, null)
+                        saveSub.text = Storage.label(this)
+                        say("Ab files Download/DropSwift mein save hongi.")
+                    },
+                    Kit.Opt(R.drawable.ic_search, t("Apna folder chuno", "अपना फ़ोल्डर चुनो", "Choose a folder"), t("SD card ya koi bhi folder", "SD कार्ड या कोई भी फ़ोल्डर", "SD card or any folder"), Kit.CYAN) {
+                        page.dismiss()
+                        try {
+                            startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), REQ_SAVE_TREE)
+                        } catch (e: Exception) {
+                            say(phoneFault("folder chunne wali screen nahi khul rahi."))
                         }
-                        .show()
-                    1 -> {
-                        setFlag("compress", !flag("compress"))
-                        say(if (flag("compress")) "Compression ON. Text, documents jaisi files chhoti hoke jayengi. Photo/video pe asar nahi (woh pehle se dabi hoti hain)." else "Compression OFF.")
                     }
-                    2 -> {
-                        setFlag("encrypt", !flag("encrypt"))
-                        say(if (flag("encrypt")) "Encryption ON. Har tukda AES-256 se band hoke jayega (paas wale aur hotspot mode mein). Link pehle se password se surakshit hai; yeh upar se ek aur parat hai." else "Encryption OFF. Wi-Fi link phir bhi password se surakshit hai.")
-                    }
-                    3 -> {
-                        setFlag("silent", !flag("silent"))
-                        say(if (flag("silent")) "Silent mode ON. Notification chhupa rahega aur vibration nahi hoga. Android ka niyam hai ki background transfer ke liye notification poori tarah hat nahi sakta." else "Silent mode OFF.")
-                    }
-                    4 -> AlertDialog.Builder(this)
-                        .setTitle("Password badlun?")
-                        .setMessage("Jin phone ne pehle tumhara QR scan kiya hai, woh ab bina QR nahi jud payenge. Naya QR scan karna padega.")
-                        .setPositiveButton("Haan, badlo") { _, _ ->
-                            settings.edit().remove("my_ssid").remove("my_pass").apply()
-                            myCreds()
-                            say("Naya password ban gaya. Purane jude phone ab bina QR nahi jud sakte.")
-                        }
-                        .setNegativeButton("Nahi", null)
-                        .show()
-                    6 -> showAbout()
-                    else -> {
-                        settings.edit().remove("recents").apply()
-                        say("Yaad rakhe phone bhool gaya.")
-                    }
-                }
-            }
-            .show()
+                )
+            )
+        }
+        Kit.settingRow(this, g1, R.drawable.ic_language, t("Bhasha", "भाषा", "Language"), Lang.names[Lang.code]) {
+            page.dismiss()
+            chooseLanguage(false)
+        }
+        Kit.settingRow(this, g1, R.drawable.ic_compress, "Compression", t("kamzor link pe chhota karke bhejo", "कमज़ोर लिंक पर छोटा करके भेजो", "shrink files on weak links"), flag("compress"), { v ->
+            setFlag("compress", v)
+            say(if (v) "Compression ON. Text, documents jaisi files chhoti hoke jayengi. Photo/video pe asar nahi (woh pehle se dabi hoti hain)." else "Compression OFF.")
+        })
+        Kit.settingRow(this, g1, R.drawable.ic_shield, "Encryption", t("extra suraksha (AES-256)", "अतिरिक्त सुरक्षा (AES-256)", "extra protection (AES-256)"), flag("encrypt"), { v ->
+            setFlag("encrypt", v)
+            say(if (v) "Encryption ON. Har tukda AES-256 se band hoke jayega (paas wale aur hotspot mode mein). Link pehle se password se surakshit hai; yeh upar se ek aur parat hai." else "Encryption OFF. Wi-Fi link phir bhi password se surakshit hai.")
+        })
+        Kit.settingRow(this, g1, R.drawable.ic_bell_off, "Silent mode", t("chhupa notification, bina vibration", "छुपा नोटिफ़िकेशन, बिना वाइब्रेशन", "quiet notification, no vibration"), flag("silent"), { v ->
+            setFlag("silent", v)
+            say(if (v) "Silent mode ON. Notification chhupa rahega aur vibration nahi hoga. Android ka niyam hai ki background transfer ke liye notification poori tarah hat nahi sakta." else "Silent mode OFF.")
+        })
+        box.addView(g1, LinearLayout.LayoutParams(-1, -2))
+
+        Kit.section(this, box, t("Suraksha aur phone", "सुरक्षा और फ़ोन", "Security & devices"))
+        val g2 = Kit.group(this)
+        Kit.settingRow(this, g2, R.drawable.ic_key, t("Mera DropSwift password badlo", "मेरा DropSwift पासवर्ड बदलो", "Change my DropSwift password"), t("Purane jude phone ko naya QR chahiye hoga", "पुराने जुड़े फ़ोन को नया QR चाहिए होगा", "Phones that joined before will need a new QR")) {
+            Kit.ask(
+                this, t("Password badlun?", "पासवर्ड बदलूँ?", "Change password?"),
+                t("Jin phone ne pehle tumhara QR scan kiya hai, woh ab bina QR nahi jud payenge.", "जिन फ़ोन ने पहले तुम्हारा QR स्कैन किया है, वे अब बिना QR नहीं जुड़ पाएँगे।", "Phones that scanned your QR before won't be able to join without a new QR."),
+                t("Haan, badlo", "हाँ, बदलो", "Yes, change it"), {
+                    settings.edit().remove("my_ssid").remove("my_pass").apply()
+                    myCreds()
+                    say("Naya password ban gaya. Purane jude phone ab bina QR nahi jud sakte.")
+                },
+                t("Nahi", "नहीं", "No"), null, danger = true
+            )
+        }
+        lateinit var recentSub: TextView
+        val n = recentSenders().size
+        recentSub = Kit.settingRow(this, g2, R.drawable.ic_phone, t("Yaad rakhe phone bhool jao ($n)", "याद रखे फ़ोन भूल जाओ ($n)", "Forget remembered phones ($n)"), t("Bina QR judne wale phone", "बिना QR जुड़ने वाले फ़ोन", "Phones that can join without a QR")) {
+            settings.edit().remove("recents").apply()
+            recentSub.text = t("Sab bhool gaya", "सब भूल गया", "All forgotten")
+            say("Yaad rakhe phone bhool gaya.")
+        }
+        Kit.settingRow(this, g2, R.drawable.ic_history, t("Transfer history saaf karo", "ट्रांसफ़र हिस्ट्री साफ़ करो", "Clear transfer history"), t("Pichhle transfer ki list", "पिछले ट्रांसफ़र की लिस्ट", "The list of past transfers")) {
+            History.clear(applicationContext)
+            refreshRecent()
+            say("History saaf kar di.")
+        }
+        box.addView(g2, LinearLayout.LayoutParams(-1, -2))
+
+        Kit.section(this, box, t("Madad", "मदद", "Help"))
+        val g3 = Kit.group(this)
+        Kit.settingRow(this, g3, R.drawable.ic_help, t("Receive nahi ho raha / dheema hai", "Receive नहीं हो रहा / धीमा है", "Receiving fails or is slow"), t("Swifty phone jaanch ke batayega", "Swifty फ़ोन जाँचकर बताएगा", "Swifty checks this phone")) {
+            page.dismiss()
+            receiveHelp()
+        }
+        Kit.settingRow(this, g3, R.drawable.ic_bolt, t("Speed kaise badhaye", "स्पीड कैसे बढ़ाएँ", "How to get more speed"), t("Sabse tez transfer ke tareeke", "सबसे तेज़ ट्रांसफ़र के तरीके", "Tips for the fastest transfer")) {
+            page.dismiss()
+            speedHelp()
+        }
+        box.addView(g3, LinearLayout.LayoutParams(-1, -2))
+
+        Kit.section(this, box, "About")
+        val g4 = Kit.group(this)
+        val version = try {
+            packageManager.getPackageInfo(packageName, 0).versionName
+        } catch (_: Exception) {
+            "?"
+        }
+        Kit.settingRow(this, g4, R.drawable.ic_info, "About DropSwift", "Version $version  •  " + t("Tez, surakshit P2P file sharing", "तेज़, सुरक्षित P2P फ़ाइल शेयरिंग", "Fast, secure P2P file sharing")) { showAbout() }
+        box.addView(g4, LinearLayout.LayoutParams(-1, -2))
+
+        val trust = LinearLayout(this)
+        trust.orientation = LinearLayout.HORIZONTAL
+        trust.gravity = Gravity.CENTER
+        trust.setPadding(0, dp(22), 0, 0)
+        trust.addView(icon(R.drawable.ic_shield, Kit.MINT, 16))
+        val tt = text(12.5f, Kit.GREY)
+        tt.text = "  " + t("Secure. Fast. Private. Har file SHA-256 se jaanchi hui.", "सुरक्षित. तेज़. प्राइवेट. हर फ़ाइल SHA-256 से जाँची हुई।", "Secure. Fast. Private. Every file checked with SHA-256.")
+        trust.addView(tt)
+        box.addView(trust, LinearLayout.LayoutParams(-1, -2))
+        val made = text(13f, Kit.DIM)
+        made.text = "Made with ♥ by Himanshu"
+        made.setPadding(0, dp(16), 0, 0)
+        box.addView(made, LinearLayout.LayoutParams(-1, -2))
+
+        page = Kit.page(this, t("Settings", "सेटिंग्स", "Settings"), box)
     }
 
-    /** After files are chosen: show a QR nearby, or use an internet code. */
+    /** After files are chosen: how to reach the receivers. */
     private fun chooseSendWay() {
         if (active || pickedUris.isEmpty()) return
-        AlertDialog.Builder(this)
-            .setTitle("Lene wale kahan hain?")
-            .setItems(
-                arrayOf(
-                    "Auto - app khud chunega (QR dikhao)",
-                    "Paas mein - sabse tez (5 GHz)",
-                    "20 m tak - dheema, door tak (2.4 GHz)",
-                    "Hotspot ya same Wi-Fi se",
-                    "Bahut door - internet code se"
-                )
-            ) { _, which ->
-                when (which) {
-                    0 -> ensureNearby { startHosting(autoBand(), auto = true) }
-                    1 -> ensureNearby { startHosting(WifiP2pConfig.GROUP_OWNER_BAND_5GHZ) }
-                    2 -> ensureNearby { startHosting(WifiP2pConfig.GROUP_OWNER_BAND_2GHZ) }
-                    3 -> startLanHosting()
-                    else -> askCode()
+        Kit.sheet(
+            this, t("Lene wale kahan hain?", "लेने वाले कहाँ हैं?", "Where are the receivers?"),
+            t("${pickedUris.size} file tayyar", "${pickedUris.size} फ़ाइल तैयार", "${pickedUris.size} files ready"),
+            listOf(
+                Kit.Opt(R.drawable.ic_bolt, t("Auto - app khud chunega", "ऑटो - ऐप खुद चुनेगा", "Auto - app decides"), t("QR dikhao. Link tootne pe door wala link khud", "QR दिखाओ। लिंक टूटे तो दूर वाला लिंक खुद", "Shows a QR, switches to long range if needed"), Kit.MINT, t("BEST", "सबसे अच्छा", "BEST")) {
+                    ensureNearby { startHosting(autoBand(), auto = true) }
+                },
+                Kit.Opt(R.drawable.ic_wifi, t("Paas mein - 5 GHz", "पास में - 5 GHz", "Nearby - 5 GHz"), t("Sabse tez, 5-10 m tak", "सबसे तेज़, 5-10 मीटर तक", "Fastest, up to 5-10 m"), Kit.CYAN) {
+                    ensureNearby { startHosting(WifiP2pConfig.GROUP_OWNER_BAND_5GHZ) }
+                },
+                Kit.Opt(R.drawable.ic_wifi, t("Door tak - 2.4 GHz", "दूर तक - 2.4 GHz", "Long range - 2.4 GHz"), t("Dheema, par 20 m tak", "धीमा, पर 20 मीटर तक", "Slower, reaches about 20 m"), Kit.AMBER) {
+                    ensureNearby { startHosting(WifiP2pConfig.GROUP_OWNER_BAND_2GHZ) }
+                },
+                Kit.Opt(R.drawable.ic_phone, t("Hotspot ya same Wi-Fi", "हॉटस्पॉट या एक ही Wi-Fi", "Hotspot or same Wi-Fi"), t("Dono phone ek network pe", "दोनों फ़ोन एक नेटवर्क पर", "Both phones on one network"), Color.parseColor("#F472B6")) {
+                    startLanHosting()
+                },
+                Kit.Opt(R.drawable.ic_globe, t("Bahut door - internet code", "बहुत दूर - इंटरनेट कोड", "Far away - internet code"), t("Dono pe internet chahiye", "दोनों पर इंटरनेट चाहिए", "Both need internet"), Color.parseColor("#A78BFA")) {
+                    askCode()
                 }
-            }
-            .show()
+            )
+        )
     }
 
     /** Wi-Fi on + permission, needed only for the nearby modes. */
@@ -1512,9 +1761,9 @@ class MainActivity : Activity() {
         )
         say("Lene wale phone pe: Receive files → 'Bahut door - internet code se'. Jo code aaye woh yahan daalo.")
         AlertDialog.Builder(this)
-            .setTitle("Lene wale phone ka code daalo")
+            .setTitle(t("Lene wale phone ka code daalo", "लेने वाले फ़ोन का कोड डालो", "Enter the receiver's code"))
             .setView(holder)
-            .setPositiveButton("Bhejo") { _, _ ->
+            .setPositiveButton(t("Bhejo", "भेजो", "Send")) { _, _ ->
                 val code = input.text.toString().lowercase(Locale.US).filter { it in 'a'..'z' || it in '0'..'9' }
                 if (code.length < 6) say("Code galat lag raha hai. Lene wale phone pe jo code dikh raha hai wahi daalo.")
                 else startInternetSend(code)
@@ -1529,7 +1778,7 @@ class MainActivity : Activity() {
             val t = data?.data
             if (resultCode == RESULT_OK && t != null) {
                 Storage.setTree(this, t)
-                say("Ab files yahan save hongi: ${Storage.label(this)}")
+                say(t("Ab files yahan save hongi: ", "अब फ़ाइलें यहाँ सेव होंगी: ", "Files will now be saved in: ") + Storage.label(this))
             }
             return
         }
@@ -1556,7 +1805,7 @@ class MainActivity : Activity() {
                     } else {
                         pickedItems = items
                         pickedUris = items.map { it.uri }
-                        say("Folder mein ${items.size} file hain (${size(items.sumOf { it.size })}). Ab batao lene wale kahan hain.")
+                        say(t("Folder mein ${items.size} file hain (${size(items.sumOf { it.size })}). Ab batao lene wale kahan hain.", "फ़ोल्डर में ${items.size} फ़ाइल हैं (${size(items.sumOf { it.size })})। अब बताओ लेने वाले कहाँ हैं।", "${items.size} files in the folder (${size(items.sumOf { it.size })}). Where are the receivers?"))
                         chooseSendWay()
                     }
                 }
@@ -1583,7 +1832,7 @@ class MainActivity : Activity() {
             }
             pickedItems = items
             pickedUris = uris
-            say("${items.size} file chuni (${size(items.sumOf { it.size })}). Ab batao lene wale kahan hain.")
+            say(t("${items.size} file chuni (${size(items.sumOf { it.size })}). Ab batao lene wale kahan hain.", "${items.size} फ़ाइल चुनी (${size(items.sumOf { it.size })})। अब बताओ लेने वाले कहाँ हैं।", "${items.size} files picked (${size(items.sumOf { it.size })}). Where are the receivers?"))
             chooseSendWay()
             return
         }
@@ -1610,7 +1859,7 @@ class MainActivity : Activity() {
             }
             pickedItems = null
             pickedUris = list
-            say("${list.size} file chuni. Ab batao lene wale kahan hain.")
+            say(t("${list.size} file chuni. Ab batao lene wale kahan hain.", "${list.size} फ़ाइल चुनी। अब बताओ लेने वाले कहाँ हैं।", "${list.size} files picked. Where are the receivers?"))
             chooseSendWay()
             return
         }
@@ -1754,9 +2003,9 @@ class MainActivity : Activity() {
         hostPass = pass
         showingUrlQr = false
         showQr(wifiQr(ssid, pass))
-        altView.text = "iPhone ya laptop pe lena hai? Yahan dabao"
+        altView.text = t("iPhone ya laptop pe lena hai? Yahan dabao", "iPhone या लैपटॉप पर लेना है? यहाँ दबाओ", "Receiving on iPhone or laptop? Tap here")
         altView.visibility = View.VISIBLE
-        btnCancel.text = "Band karo"
+        btnCancel.text = t("✕  Band karo", "✕  बंद करो", "✕  Stop sharing")
         if (!hostReceiveOnly) btnAddMore.visibility = View.VISIBLE
         if (autoMode) log("auto mode: link on band $hostBand")
         if (hostReceiveOnly) {
@@ -1813,9 +2062,9 @@ class MainActivity : Activity() {
                 showingUrlQr = false
                 lanQr = "DSLAN1\n${ips.joinToString(",")}\n${Transfer.PORT}\n$secret"
                 showQr(lanQr)
-                altView.text = "Laptop ya iPhone (isi network pe)? Yahan dabao"
+                altView.text = t("Laptop ya iPhone (isi network pe)? Yahan dabao", "लैपटॉप या iPhone (इसी नेटवर्क पर)? यहाँ दबाओ", "Laptop or iPhone (same network)? Tap here")
                 altView.visibility = View.VISIBLE
-                btnCancel.text = "Band karo"
+                btnCancel.text = t("✕  Band karo", "✕  बंद करो", "✕  Stop sharing")
                 btnAddMore.visibility = View.VISIBLE
                 linkView.text = "Hotspot / same Wi-Fi mode: ${ips.joinToString(", ")}"
                 log("lan host on ${ips.joinToString(",")}")
@@ -1852,7 +2101,7 @@ class MainActivity : Activity() {
                 ui.post {
                     if (gen == generation) {
                         showReceived(synchronized(webSaved) { ArrayList(webSaved) })
-                        say("$name aa gayi (browser se). Download/DropSwift mein save hai.")
+                        say(t("$name aa gayi (browser se). Download/DropSwift mein save hai.", "$name आ गई (ब्राउज़र से)। Download/DropSwift में सेव है।", "$name arrived (from browser). Saved in Download/DropSwift."))
                     }
                 }
             }
@@ -1941,10 +2190,10 @@ class MainActivity : Activity() {
         if (list.isEmpty() || list.any { !it.done }) return
         val ok = list.count { it.ok }
         if (ok == list.size) {
-            say("Ho gaya! $ok phone ko bhej diya, sab mein 100% match. Aur phone ho toh QR scan karwao, warna Band karo dabao.")
+            say(t("Ho gaya! $ok phone ko bhej diya, sab mein 100% match. Aur phone ho toh QR scan karwao, warna Band karo dabao.", "हो गया! $ok फ़ोन को भेज दिया, सब में 100% मेल। और फ़ोन हो तो QR स्कैन करवाओ, वरना बंद करो दबाओ।", "Done! Sent to $ok phone(s), all 100% matched. More phones can scan the QR, or tap Stop."))
         } else {
             val bad = list.first { !it.ok }
-            say("${ok}/${list.size} phone ko pahunchi. ${bad.name} ruka hua hai: ${bad.status} Woh phone apne-aap wapas judne ki koshish karega; QR khula rakho.")
+            say(t("${ok}/${list.size} phone ko pahunchi. ${bad.name} ruka hua hai: ${bad.status} Woh phone apne-aap wapas judne ki koshish karega; QR khula rakho.", "${ok}/${list.size} फ़ोन को पहुँची। ${bad.name} रुका हुआ है: ${bad.status} वह फ़ोन अपने-आप वापस जुड़ने की कोशिश करेगा; QR खुला रखो।", "Delivered to ${ok}/${list.size}. ${bad.name} is stuck: ${bad.status} It will try to reconnect; keep the QR open."))
         }
     }
 
@@ -1955,22 +2204,22 @@ class MainActivity : Activity() {
         if (hostLan) {
             if (showingUrlQr) {
                 showQr(url)
-                altView.text = "Wapas DropSwift wala QR dikhao"
-                say("Laptop ya iPhone isi hotspot/Wi-Fi pe ho toh yeh QR scan karo, ya browser mein $url kholo.")
+                altView.text = t("Wapas DropSwift wala QR dikhao", "वापस DropSwift वाला QR दिखाओ", "Show the DropSwift QR again")
+                say(t("Laptop ya iPhone isi hotspot/Wi-Fi pe ho toh yeh QR scan karo, ya browser mein $url kholo.", "लैपटॉप या iPhone इसी हॉटस्पॉट/Wi-Fi पर हो तो यह QR स्कैन करो, या ब्राउज़र में $url खोलो।", "With the laptop or iPhone on this hotspot/Wi-Fi, scan this QR or open $url in a browser."))
             } else {
                 showQr(lanQr)
-                altView.text = "Laptop ya iPhone (isi network pe)? Yahan dabao"
+                altView.text = t("Laptop ya iPhone (isi network pe)? Yahan dabao", "लैपटॉप या iPhone (इसी नेटवर्क पर)? यहाँ दबाओ", "Laptop or iPhone (same network)? Tap here")
                 say("Lene wala phone isi network pe ho, phir DropSwift se yeh QR scan kare.")
             }
             return
         }
         if (showingUrlQr) {
             showQr(url)
-            altView.text = "Wapas Wi-Fi wala QR dikhao"
-            say("iPhone: 1) Pehle 'wapas' dabake Wi-Fi wala QR camera se scan karo, Join dabao. 2) Phir yeh QR scan karo, Safari khulega, file pe tap karo.\nLaptop: Wi-Fi list mein \"$hostSsid\" chuno, password \"$hostPass\", phir browser mein $url kholo.")
+            altView.text = t("Wapas Wi-Fi wala QR dikhao", "वापस Wi-Fi वाला QR दिखाओ", "Show the Wi-Fi QR again")
+            say(t("iPhone: 1) Pehle 'wapas' dabake Wi-Fi wala QR camera se scan karo, Join dabao. 2) Phir yeh QR scan karo, Safari khulega, file pe tap karo.\nLaptop: Wi-Fi list mein \"$hostSsid\" chuno, password \"$hostPass\", phir browser mein $url kholo.", "iPhone: 1) पहले 'वापस' दबाकर Wi-Fi वाला QR कैमरा से स्कैन करो, Join दबाओ। 2) फिर यह QR स्कैन करो, Safari खुलेगा, फ़ाइल पर टैप करो।\nलैपटॉप: Wi-Fi लिस्ट में \"$hostSsid\" चुनो, पासवर्ड \"$hostPass\", फिर ब्राउज़र में $url खोलो।", "iPhone: 1) Tap 'back', scan the Wi-Fi QR with the camera and Join. 2) Then scan this QR; Safari opens, tap a file.\nLaptop: pick \"$hostSsid\" in the Wi-Fi list, password \"$hostPass\", then open $url in a browser."))
         } else {
             showQr(wifiQr(hostSsid, hostPass))
-            altView.text = "iPhone ya laptop pe lena hai? Yahan dabao"
+            altView.text = t("iPhone ya laptop pe lena hai? Yahan dabao", "iPhone या लैपटॉप पर लेना है? यहाँ दबाओ", "Receiving on iPhone or laptop? Tap here")
             say("Yeh QR DropSwift wale phone aur iPhone camera dono scan kar sakte hain.")
         }
     }
@@ -2006,8 +2255,8 @@ class MainActivity : Activity() {
             val total = peer.p.total
             val pct = if (total > 0) peer.p.done.get() * 100 / total else 0
             lines.add(
-                if (peer.done) "${peer.name}: ${if (peer.ok) "pahunch gayi ✓ 100% Original Verified" else "ruka hua (wapas jud sakta hai)"}"
-                else if (total > 0 && pct >= 100) "${peer.name}: woh jaanch kar raha hai..."
+                if (peer.done) "${peer.name}: ${if (peer.ok) t("pahunch gayi ✓ 100% Original Verified", "पहुँच गई ✓ 100% Original Verified", "delivered ✓ 100% Original Verified") else t("ruka hua (wapas jud sakta hai)", "रुका हुआ (वापस जुड़ सकता है)", "paused (can reconnect)")}"
+                else if (total > 0 && pct >= 100) "${peer.name}: " + t("woh jaanch kar raha hai...", "वह जाँच कर रहा है...", "checking...")
                 else "${peer.name}: $pct%"
             )
         }
@@ -2017,7 +2266,7 @@ class MainActivity : Activity() {
         if (w != null && (w.upActive.get() > 0 || w.uploaded.get() > 0)) {
             lines.add("Browser se aayi: ${w.uploaded.get()} file, ${size(w.upBytes.get())}")
         }
-        detailView.text = if (lines.isEmpty()) "Abhi koi juda nahi" else lines.joinToString("\n")
+        detailView.text = if (lines.isEmpty()) t("Abhi koi juda nahi", "अभी कोई जुड़ा नहीं", "No one connected yet") else lines.joinToString("\n")
         val running = list.filter { !it.done }
         if (running.isNotEmpty()) {
             val total = running.sumOf { it.p.total }
@@ -2026,7 +2275,7 @@ class MainActivity : Activity() {
             if (total > 0) bar.progress = ((done * 1000) / total).toInt().coerceIn(0, 1000)
             val left = total - done
             val eta = if (emaSpeed > 0.3 && left > 0) etaText(left / 1048576.0 / emaSpeed) else ""
-            if (eta.isNotEmpty()) detailView.text = detailView.text.toString() + "\nBaaki: $eta"
+            if (eta.isNotEmpty()) detailView.text = detailView.text.toString() + "\n" + t("Baaki: ", "बाकी: ", "Left: ") + eta
             val pct = if (total > 0) (done * 100 / total).toInt() else 0
             if (emaSpeed > 0) showQuality(emaSpeed / running.size)
             notifyMaybe("Bhej raha hoon: ${running.size} phone, $pct%" + (if (eta.isNotEmpty()) ", $eta baaki" else ""), pct)
@@ -2053,9 +2302,9 @@ class MainActivity : Activity() {
         } else {
             val fast = linkFreq >= 4900 || (linkFreq == 0 && !hostLan)
             level = if (speed >= (if (fast) 40.0 else 5.0)) 2 else if (speed >= (if (fast) 10.0 else 2.0)) 1 else 0
-            how = "speed se andaza"
+            how = t("speed se andaza", "स्पीड से अंदाज़ा", "estimated from speed")
         }
-        val label = arrayOf("Weak", "Medium", "Strong")[level]
+        val label = arrayOf(t("Kamzor", "कमज़ोर", "Weak"), t("Theek", "ठीक", "Medium"), t("Strong", "मज़बूत", "Strong"))[level]
         val color = arrayOf("#FF7A7A", "#FFCA69", "#00E68A")[level]
         qualityView.text = "Link: $label ($how)"
         qualityView.setTextColor(Color.parseColor(color))
@@ -2266,12 +2515,12 @@ class MainActivity : Activity() {
         if (!active || hosting) return
         if (!paused) {
             paused = true
-            btnPause.text = "Resume"
+            btnPause.text = t("▶  Resume", "▶  फिर शुरू", "▶  Resume")
             say("Pause kar diya. Jo aa chuka hai woh safe hai. Resume dabao toh wahin se shuru hoga.")
             closeAttempt()
         } else {
             paused = false
-            btnPause.text = "Pause"
+            btnPause.text = t("Ⅱ  Pause", "Ⅱ  रोको", "Ⅱ  Pause")
             say("Resume kar raha hoon...")
         }
     }
@@ -2282,25 +2531,25 @@ class MainActivity : Activity() {
         var answer = Transfer.DUP_SKIP
         ui.post {
             val shown = names.take(5).joinToString("\n") + (if (names.size > 5) "\n...aur ${names.size - 5}" else "")
-            say("${names.size} file pehle se phone mein hain. Skip karun ya replace?")
+            say(t("${names.size} file pehle se phone mein hain. Skip karun ya replace?", "${names.size} फ़ाइल पहले से फ़ोन में हैं। छोड़ूँ या बदलूँ?", "${names.size} files are already on this phone. Skip or replace?"))
             try {
-                AlertDialog.Builder(this)
-                    .setTitle("${names.size} file pehle se hain")
-                    .setMessage("Same naam aur size:\n$shown\n\n25 second mein na chuna toh skip kar dunga.")
-                    .setPositiveButton("Skip karo") { _, _ ->
+                Kit.ask(
+                    this, t("${names.size} file pehle se hain", "${names.size} फ़ाइल पहले से हैं", "${names.size} files already here"),
+                    t("Same naam aur size:\n$shown\n\n25 second mein na chuna toh skip kar dunga.", "एक जैसा नाम और साइज़:\n$shown\n\n25 सेकंड में न चुना तो छोड़ दूँगा।", "Same name and size:\n$shown\n\nIf you don't choose in 25 seconds I'll skip them."),
+                    t("Skip karo", "छोड़ दो", "Skip"), {
                         answer = Transfer.DUP_SKIP
                         latch.countDown()
-                    }
-                    .setNegativeButton("Replace karo") { _, _ ->
-                        answer = Transfer.DUP_REPLACE
-                        latch.countDown()
-                    }
-                    .setNeutralButton("Dono rakho") { _, _ ->
+                    },
+                    t("Dono rakho", "दोनों रखो", "Keep both"), {
                         answer = Transfer.DUP_KEEP_BOTH
                         latch.countDown()
-                    }
-                    .setOnCancelListener { latch.countDown() }
-                    .show()
+                    },
+                    t("Replace karo", "बदल दो", "Replace"), {
+                        answer = Transfer.DUP_REPLACE
+                        latch.countDown()
+                    },
+                    onCancel = { latch.countDown() }
+                )
             } catch (_: Throwable) {
                 latch.countDown()
             }
@@ -2450,7 +2699,7 @@ class MainActivity : Activity() {
         val code = randomText(8)
         shareCode = code
         speedView.text = code.substring(0, 4) + " " + code.substring(4)
-        linkView.text = "Internet mode. Code pe dabao toh share ho jayega."
+        linkView.text = t("Internet mode. Code pe dabao toh share ho jayega.", "इंटरनेट मोड। कोड पर दबाओ तो शेयर हो जाएगा।", "Internet mode. Tap the code to share it.")
         say("Yeh code bhejne wale ko batao. Woh Send files → file chun ke 'Bahut door - internet code se' chunega aur yeh code daalega. Is screen ko khula rakho.")
         val link = InternetLink(applicationContext) { line -> log(line) }
         track(link)
@@ -2536,7 +2785,7 @@ class MainActivity : Activity() {
         fileCard.visibility = View.GONE
         etaView.text = ""
         paused = false
-        btnPause.text = "Pause"
+        btnPause.text = t("Ⅱ  Pause", "Ⅱ  रोको", "Ⅱ  Pause")
         btnPause.visibility = View.GONE
         emaSpeed = 0.0
         heatTicks = 0
@@ -2680,7 +2929,7 @@ class MainActivity : Activity() {
         successBox.visibility = View.GONE
         bar.visibility = View.VISIBLE
         bar.progress = 0
-        bar.caption = if (historyIn) "RECEIVING..." else "TRANSFERRING..."
+        bar.caption = if (historyIn) t("RECEIVING...", "आ रही है...", "RECEIVING...") else t("TRANSFERRING...", "जा रही है...", "TRANSFERRING...")
         fileCard.visibility = View.VISIBLE
         say(word)
         startedAt = SystemClock.elapsedRealtime()
@@ -2703,9 +2952,9 @@ class MainActivity : Activity() {
         val total = progress.total
         if (progress.phase == "verify") {
             val v = progress.verifyDone.get()
-            speedView.text = "Jaanch..."
+            speedView.text = t("Jaanch...", "जाँच...", "Checking...")
             if (total > 0) bar.progress = ((v * 1000) / total).toInt().coerceIn(0, 1000)
-            detailView.text = "File 100% sahi hai ya nahi, SHA-256 se jaanch rahe hain\n${size(v)} / ${size(total)}"
+            detailView.text = t("File 100% sahi hai ya nahi, SHA-256 se jaanch rahe hain", "फ़ाइल 100% सही है या नहीं, SHA-256 से जाँच रहे हैं", "Checking every file is 100% intact with SHA-256") + "\n${size(v)} / ${size(total)}"
             notifyMaybe("Jaanch rahe hain (SHA-256)...", if (total > 0) (v * 100 / total).toInt() else -1)
             return
         }
@@ -2714,7 +2963,7 @@ class MainActivity : Activity() {
         val dt = (now - lastTickAt) / 1000.0
         if (dt > 0) {
             val mbps = maxOf(0.0, (done - lastTickBytes) / 1048576.0 / dt)
-            speedView.text = if (paused) "Ruka hua" else String.format(Locale.US, "%.1f MB/s", mbps)
+            speedView.text = if (paused) t("Ruka hua", "रुका हुआ", "Paused") else String.format(Locale.US, "%.1f MB/s", mbps)
             if (!paused) {
                 emaSpeed = if (emaSpeed <= 0) mbps else emaSpeed * 0.8 + mbps * 0.2
                 watchSpeed(mbps)
@@ -2730,7 +2979,7 @@ class MainActivity : Activity() {
         fileName.text = progress.file.ifEmpty { "..." }
         fileBar.progress = if (total > 0) ((done * 1000) / total).toInt().coerceIn(0, 1000) else 0
         filePct.text = "$pct%"
-        etaView.text = if (paused) "⏸ Rok diya. Resume dabao" else if (eta.isNotEmpty()) "⏱ $eta left" else ""
+        etaView.text = if (paused) t("⏸ Rok diya. Resume dabao", "⏸ रोक दिया। Resume दबाओ", "⏸ Paused. Tap Resume") else if (eta.isNotEmpty()) "⏱ " + t("$eta baaki", "$eta बाकी", "$eta left") else ""
         var line = "${size(done)} / ${size(total)}  ·  ${progress.streams} streams" +
             (if (linkFreq >= 4900) " · 5 GHz" else if (linkFreq > 0) " · 2.4 GHz" else "")
         if (progress.resumedBytes > 0) line += "\n(${size(progress.resumedBytes)} pehle se tha, dobara nahi aaya)"
@@ -2786,7 +3035,7 @@ class MainActivity : Activity() {
         fileCard.visibility = View.GONE
         etaView.text = ""
         successBox.visibility = View.VISIBLE
-        successTitle.text = "Transfer Complete"
+        successTitle.text = t("Transfer Complete", "ट्रांसफ़र पूरा", "Transfer Complete")
         val avg = if (secs > 0) sentNow / 1048576.0 / secs else 0.0
         speedView.text = String.format(Locale.US, "%.1f MB/s", avg)
         qualityView.text = ""
@@ -2795,20 +3044,20 @@ class MainActivity : Activity() {
         val skippedNote = if (progress.resumedBytes > 0) "\n(${size(progress.resumedBytes)} pehle se tha, dobara nahi aaya)" else ""
         val firstName = progress.saved.firstOrNull()?.first ?: progress.file
         detailView.text = String.format(
-            Locale.US, "%s\n%s • %d file • %.1f s\nSpeed achieved (jaanch mila ke)",
+            Locale.US, "%s\n%s • %d file • %.1f s\n" + t("Speed (jaanch mila ke)", "स्पीड (जाँच मिलाकर)", "Speed (including check)"),
             integrity, firstName, progress.files.get(), secs
         ) + skippedNote
         val from = resume.senderName
         if (from.isNotEmpty() && historyIn) historyWho = from
         say(
-            (if (checked > 0) "Ho gaya! $integrity. $okWord." else "Ho gaya! $okWord.") +
-                (if (keepOpen) " Bhejne wala aur file jodega toh apne-aap aa jayengi. Ho gaya toh 'Band karo' dabao." else "")
+            t("Ho gaya! ", "हो गया! ", "Done! ") + (if (checked > 0) "$integrity. " else "") + Lang.tr(okWord) +
+                (if (keepOpen) t(" Bhejne wala aur file jodega toh apne-aap aa jayengi. Ho gaya toh 'Band karo' dabao.", " भेजने वाला और फ़ाइल जोड़ेगा तो अपने-आप आ जाएँगी। हो गया तो 'बंद करो' दबाओ।", " If the sender adds more files they'll arrive automatically. Tap Stop when finished.") else "")
         )
         val savedNow = ArrayList(progress.saved)
         showReceived(savedNow)
         showDoneButtons(savedNow)
         btnPause.visibility = View.GONE
-        if (keepOpen) btnCancel.text = "Band karo"
+        if (keepOpen) btnCancel.text = t("✕  Band karo", "✕  बंद करो", "✕  Stop sharing")
         if (!flag("silent")) {
             try {
                 window.decorView.performHapticFeedback(
@@ -2838,19 +3087,19 @@ class MainActivity : Activity() {
     private fun showDoneButtons(saved: List<Pair<String, Uri>>) {
         doneBox.removeAllViews()
         if (saved.isEmpty()) return
-        val open = button("Open file  →", Color.parseColor("#00E68A"), Color.parseColor("#04130C"))
+        val open = button(t("Kholo  →", "खोलो  →", "Open file  →"), Color.parseColor("#00E68A"), Color.parseColor("#04130C"))
         open.textSize = 17f
         open.typeface = Typeface.DEFAULT_BOLD
         open.setOnClickListener { openFile(saved[0].second) }
         doneBox.addView(open, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(56)))
         val row = LinearLayout(this)
         row.orientation = LinearLayout.HORIZONTAL
-        val share = button("Share", Color.parseColor("#263650"), Color.WHITE)
+        val share = button(t("Share", "शेयर", "Share"), Color.parseColor("#263650"), Color.WHITE)
         share.setOnClickListener { shareFiles(saved.map { it.second }) }
         val sp = LinearLayout.LayoutParams(0, dp(52), 1f)
         sp.rightMargin = dp(6)
         row.addView(share, sp)
-        val done = button("Done", Color.parseColor("#1B2740"), Color.parseColor("#C8D7E9"))
+        val done = button(t("Ho gaya", "हो गया", "Done"), Color.parseColor("#1B2740"), Color.parseColor("#C8D7E9"))
         done.setOnClickListener {
             doneBox.visibility = View.GONE
             successBox.visibility = View.GONE
@@ -2895,25 +3144,24 @@ class MainActivity : Activity() {
             return
         }
         val fmt = SimpleDateFormat("d MMM, h:mm a", Locale.US)
-        val lines = list.map { e ->
-            val dir = if (e.incoming) "Aayi" else "Bheji"
-            val mark = if (e.ok) "✓" else "✗"
-            val speed = if (e.ok && e.mbps > 0) String.format(Locale.US, ", %.1f MB/s", e.mbps) else ""
-            "$mark ${fmt.format(Date(e.time))}  $dir · ${e.who}\n${e.files} file, ${size(e.bytes)}$speed" +
-                (if (!e.ok && e.note.isNotEmpty()) "\n${e.note}" else "")
-        }.toTypedArray()
-        AlertDialog.Builder(this)
-            .setTitle("Pichhle transfer")
-            .setItems(lines) { _, which ->
-                val u = list[which].uri
-                if (u.isNotEmpty()) openFile(Uri.parse(u))
+        val opts = list.map { e ->
+            val dir = if (e.incoming) t("Aayi", "आई", "Received") else t("Bheji", "भेजी", "Sent")
+            val speed = if (e.ok && e.mbps > 0) String.format(Locale.US, " · %.1f MB/s", e.mbps) else ""
+            Kit.Opt(
+                if (e.incoming) R.drawable.ic_receive else R.drawable.ic_send,
+                "$dir · ${e.who}",
+                "${e.files} file · ${size(e.bytes)}$speed · ${fmt.format(Date(e.time))}" + (if (!e.ok && e.note.isNotEmpty()) "\n${e.note}" else ""),
+                if (e.ok) Kit.MINT else Kit.RED,
+                if (e.ok) "✓" else "✗"
+            ) {
+                if (e.uri.isNotEmpty()) openFile(Uri.parse(e.uri))
             }
-            .setNegativeButton("Band karo", null)
-            .setNeutralButton("Saaf karo") { _, _ ->
-                History.clear(applicationContext)
-                say("History saaf kar di.")
-            }
-            .show()
+        } + Kit.Opt(R.drawable.ic_delete, t("History saaf karo", "हिस्ट्री साफ़ करो", "Clear history"), null, Kit.RED) {
+            History.clear(applicationContext)
+            refreshRecent()
+            say("History saaf kar di.")
+        }
+        Kit.sheet(this, t("Pichhle transfer", "पिछले ट्रांसफ़र", "Past transfers"), t("Dabao toh file khulegi", "दबाओ तो फ़ाइल खुलेगी", "Tap to open the file"), opts)
     }
 
     @Deprecated("Deprecated in Java")

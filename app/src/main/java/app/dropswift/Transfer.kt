@@ -156,7 +156,7 @@ class ResumeStore {
 object Transfer {
     const val PORT = 47800
     const val STREAMS = 4
-    const val SOCKET_BUFFER = 2 shl 20
+    const val SOCKET_BUFFER = 4 shl 20
     private const val MAGIC = 0x44535735
     const val BLOCK = 1 shl 20
     private const val HASH = 32
@@ -816,12 +816,14 @@ object Transfer {
 
         // Check every new file against the sender's fingerprint by reading it back from storage.
         p.phase = "verify"
-        val bad = ArrayList<String>()
-        val buf = ByteArray(BLOCK)
-        var newFiles = 0
-        for (f in files) {
-            if (f.verified) continue
-            val uri = f.uri ?: continue
+        // Up to 3 files are checked at the same time, so a batch of many files finishes sooner.
+        val bad = java.util.Collections.synchronizedList(ArrayList<String>())
+        val todo = files.filter { !it.verified && it.uri != null }
+        val nextFile = java.util.concurrent.atomic.AtomicInteger(0)
+        val newFiles = java.util.concurrent.atomic.AtomicInteger(0)
+        val verifyError = java.util.concurrent.atomic.AtomicReference<Throwable?>(null)
+        fun verifyOne(f: ResumeState.RFile, buf: ByteArray) {
+            val uri = f.uri ?: return
             val md = MessageDigest.getInstance("SHA-256")
             val stream = ctx.contentResolver.openInputStream(uri) ?: throw IOException("Cannot re-open ${f.name}")
             var length = 0L
@@ -837,7 +839,7 @@ object Transfer {
             if (length == f.expected && md.digest().contentEquals(f.hash)) {
                 Storage.finish(ctx, uri)
                 f.verified = true
-                newFiles++
+                newFiles.incrementAndGet()
                 p.verified.incrementAndGet()
             } else {
                 // Throw this file away; on the next try only it is sent again.
@@ -851,6 +853,23 @@ object Transfer {
                 }
             }
         }
+        val workers = (1..minOf(3, todo.size)).map {
+            Thread({
+                val buf = ByteArray(BLOCK)
+                try {
+                    while (verifyError.get() == null) {
+                        val i = nextFile.getAndIncrement()
+                        if (i >= todo.size) break
+                        verifyOne(todo[i], buf)
+                    }
+                } catch (t: Throwable) {
+                    verifyError.compareAndSet(null, t)
+                }
+            }, "ds-verify-$it")
+        }
+        workers.forEach { it.start() }
+        workers.forEach { it.join() }
+        verifyError.get()?.let { throw if (it is IOException) it else IOException(it.message ?: it.javaClass.simpleName) }
         p.saved.clear()
         p.saved.addAll(state.savedList())
 
@@ -878,7 +897,7 @@ object Transfer {
         } catch (_: Exception) {
         }
         store.state = null
-        return newFiles
+        return newFiles.get()
     }
 
     /** Kept for internet mode and browser upload. */

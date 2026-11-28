@@ -49,7 +49,7 @@ class PickerActivity : Activity() {
         override fun sizeOf(key: String, value: Bitmap) = value.byteCount
     }
 
-    private val tabNames = arrayOf("Photos", "Videos", "Music", "Apps", "Files")
+    private val tabNames = arrayOf(Lang.t("Photos", "फ़ोटो", "Photos"), Lang.t("Videos", "वीडियो", "Videos"), Lang.t("Music", "गाने", "Music"), Lang.t("Apps", "ऐप्स", "Apps"), Lang.t("Files", "फ़ाइलें", "Files"))
     private var tab = 0
     private val lists = arrayOfNulls<List<Entry>>(5)
     private val selected = LinkedHashMap<String, Entry>()
@@ -77,7 +77,7 @@ class PickerActivity : Activity() {
         root.setBackgroundColor(Color.parseColor("#0B0F19"))
 
         val title = TextView(this)
-        title.text = if (intent.getBooleanExtra(EXTRA_ADDING, false)) "Aur kya jodna hai?" else "Kya bhejna hai?"
+        title.text = if (intent.getBooleanExtra(EXTRA_ADDING, false)) Lang.t("Aur kya jodna hai?", "और क्या जोड़ना है?", "Add what else?") else Lang.t("Kya bhejna hai?", "क्या भेजना है?", "What to send?")
         title.textSize = 20f
         title.typeface = Typeface.DEFAULT_BOLD
         title.setTextColor(Color.WHITE)
@@ -125,7 +125,7 @@ class PickerActivity : Activity() {
         bottom.setBackgroundColor(Color.parseColor("#0E1424"))
         bottom.setPadding(dp(14), dp(10), dp(14), dp(10))
         val other = TextView(this)
-        other.text = "Aur jagah se"
+        other.text = Lang.t("Aur jagah se", "और जगह से", "Other places")
         other.setTextColor(Color.parseColor("#06B6D4"))
         other.textSize = 14f
         other.setPadding(0, dp(8), dp(12), dp(8))
@@ -144,7 +144,7 @@ class PickerActivity : Activity() {
         sendBtn.typeface = Typeface.DEFAULT_BOLD
         sendBtn.setTextColor(Color.parseColor("#04130C"))
         sendBtn.background = rounded(Color.parseColor("#00E68A"), 14)
-        sendBtn.text = "Bhejo"
+        sendBtn.text = Lang.t("Bhejo", "भेजो", "Send")
         sendBtn.setPadding(dp(22), 0, dp(22), 0)
         sendBtn.setOnClickListener { finishWithSelection() }
         bottom.addView(sendBtn, LinearLayout.LayoutParams(-2, dp(48)))
@@ -185,7 +185,7 @@ class PickerActivity : Activity() {
         val perm = needPermission(t)
         if (perm != null && checkSelfPermission(perm) != PackageManager.PERMISSION_GRANTED) {
             grid.adapter = null
-            emptyView.text = "Files dikhane ke liye ijazat chahiye. Allow dabao."
+            emptyView.text = Lang.t("Files dikhane ke liye ijazat chahiye. Allow dabao.", "फ़ाइलें दिखाने के लिए इजाज़त चाहिए। Allow दबाओ।", "Permission needed to show files. Tap Allow.")
             emptyView.visibility = View.VISIBLE
             requestPermissions(arrayOf(perm), REQ_MEDIA)
             return
@@ -196,7 +196,7 @@ class PickerActivity : Activity() {
             return
         }
         grid.adapter = null
-        emptyView.text = "Dhoond raha hoon..."
+        emptyView.text = Lang.t("Dhoond raha hoon...", "ढूँढ रहा हूँ...", "Looking...")
         emptyView.visibility = View.VISIBLE
         pool.execute {
             val loaded = try {
@@ -217,7 +217,7 @@ class PickerActivity : Activity() {
         if (results.isNotEmpty() && results[0] == PackageManager.PERMISSION_GRANTED) {
             showTab(tab)
         } else {
-            emptyView.text = "Ijazat nahi mili. Neeche 'Aur jagah se' dabake phone ki list se chun sakte ho."
+            emptyView.text = Lang.t("Ijazat nahi mili. Neeche 'Aur jagah se' dabake phone ki list se chun sakte ho.", "इजाज़त नहीं मिली। नीचे 'और जगह से' दबाकर फ़ोन की लिस्ट से चुन सकते हो।", "No permission. Tap 'Other places' below to use the phone's picker.")
         }
     }
 
@@ -227,8 +227,8 @@ class PickerActivity : Activity() {
         grid.adapter = Adapter(list, gridMode)
         if (list.isEmpty()) {
             emptyView.text = when (tab) {
-                4 -> "Yahan koi document nahi mila. 'Aur jagah se' dabake chuno."
-                else -> "Kuch nahi mila."
+                4 -> Lang.t("Yahan koi document nahi mila. 'Aur jagah se' dabake chuno.", "यहाँ कोई डॉक्यूमेंट नहीं मिला। 'और जगह से' दबाकर चुनो।", "No documents here. Tap 'Other places' to pick.")
+                else -> Lang.t("Kuch nahi mila.", "कुछ नहीं मिला।", "Nothing found.")
             }
             emptyView.visibility = View.VISIBLE
         } else {
@@ -325,7 +325,7 @@ class PickerActivity : Activity() {
 
     private fun refreshCount() {
         val n = selected.size
-        countView.text = if (n == 0) "  Kuch chuno" else "  $n chuni · ${size(selected.values.sumOf { it.size })}"
+        countView.text = if (n == 0) "  " + Lang.t("Kuch chuno", "कुछ चुनो", "Pick something") else "  $n " + Lang.t("chuni", "चुनी", "picked") + " · ${size(selected.values.sumOf { it.size })}"
         sendBtn.isEnabled = n > 0
         sendBtn.alpha = if (n > 0) 1f else 0.4f
     }
