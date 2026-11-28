@@ -2100,18 +2100,13 @@ class MainActivity : Activity() {
                     hotspot = reservation
                     var ssid = ""
                     var pass = ""
-                    var band = ""
+                    val band = ""
                     try {
                         if (Build.VERSION.SDK_INT >= 30) {
                             val c = reservation.softApConfiguration
                             @Suppress("DEPRECATION")
                             ssid = c.ssid ?: ""
                             pass = c.passphrase ?: ""
-                            band = when {
-                                c.band and android.net.wifi.SoftApConfiguration.BAND_5GHZ != 0 && c.band and android.net.wifi.SoftApConfiguration.BAND_2GHZ == 0 -> "5 GHz"
-                                c.band and android.net.wifi.SoftApConfiguration.BAND_5GHZ != 0 -> "2.4/5 GHz"
-                                else -> "2.4 GHz"
-                            }
                         } else {
                             @Suppress("DEPRECATION")
                             val c = reservation.wifiConfiguration
