@@ -49,6 +49,7 @@ class InternetLink(private val ctx: Context, private val log: (String) -> Unit) 
     @Volatile private var board: Board? = null
 
     private val gathered = CountDownLatch(1)
+    private val publicFound = CountDownLatch(1)
     private val channelOpen = CountDownLatch(1)
     private val ackArrived = CountDownLatch(1)
     private val incoming = LinkedBlockingQueue<ByteArray>()
@@ -64,7 +65,7 @@ class InternetLink(private val ctx: Context, private val log: (String) -> Unit) 
             attach(channel)
             val offer = createDescription(true)
             setDescription(true, offer)
-            gathered.await(10, TimeUnit.SECONDS)
+            awaitAddresses()
             b.post("O:" + pack(pc!!.localDescription.description))
             log("internet: my address note sent, waiting for the other phone")
             val answer = b.waitFor("A:", 15 * 60_000L)
@@ -87,7 +88,7 @@ class InternetLink(private val ctx: Context, private val log: (String) -> Unit) 
             setDescription(false, SessionDescription(SessionDescription.Type.OFFER, unpack(offer)))
             val answer = createDescription(false)
             setDescription(true, answer)
-            gathered.await(10, TimeUnit.SECONDS)
+            awaitAddresses()
             b.post("A:" + pack(pc!!.localDescription.description))
             waitForChannel()
             onStart()
@@ -183,7 +184,9 @@ class InternetLink(private val ctx: Context, private val log: (String) -> Unit) 
                 if (state == PeerConnection.IceGatheringState.COMPLETE) gathered.countDown()
             }
 
-            override fun onIceCandidate(candidate: IceCandidate?) {}
+            override fun onIceCandidate(candidate: IceCandidate?) {
+                if (candidate?.sdp?.contains(" typ srflx") == true) publicFound.countDown()
+            }
             override fun onIceCandidatesRemoved(candidates: Array<out IceCandidate>?) {}
             override fun onAddStream(stream: MediaStream?) {}
             override fun onRemoveStream(stream: MediaStream?) {}
@@ -291,6 +294,16 @@ class InternetLink(private val ctx: Context, private val log: (String) -> Unit) 
         if (!ok) throw IOException("Link set-up failed: $error")
     }
 
+    /** Wait until this phone's internet address is known (usually under 1 s), not for every slow server. */
+    private fun awaitAddresses() {
+        if (publicFound.await(4, TimeUnit.SECONDS)) {
+            // A moment more so a second (e.g. IPv6) address can be added too.
+            gathered.await(500, TimeUnit.MILLISECONDS)
+        } else {
+            gathered.await(4, TimeUnit.SECONDS)
+        }
+    }
+
     // --------------------------------------------------------- file transfer
 
     private fun sendMessage(type: Byte, payload: ByteArray, offset: Int, length: Int) {
@@ -298,7 +311,7 @@ class InternetLink(private val ctx: Context, private val log: (String) -> Unit) 
         // Do not let unsent data pile up in memory: wait while the link is busy.
         while (channel.bufferedAmount() > MAX_BUFFERED) {
             check()
-            Thread.sleep(4)
+            Thread.sleep(1)
         }
         check()
         val bb = ByteBuffer.allocate(1 + length)
@@ -361,7 +374,7 @@ class InternetLink(private val ctx: Context, private val log: (String) -> Unit) 
                         p.file = name
                         val u = Transfer.newDownload(ctx, name)
                         uri = u
-                        out = ctx.contentResolver.openOutputStream(u) ?: throw IOException("Cannot create $name")
+                        out = java.io.BufferedOutputStream(ctx.contentResolver.openOutputStream(u) ?: throw IOException("Cannot create $name"), 1 shl 20)
                     }
                     MSG_DATA -> {
                         val o = out ?: throw IOException("Data without a file")
@@ -485,7 +498,7 @@ class InternetLink(private val ctx: Context, private val log: (String) -> Unit) 
                 } finally {
                     current = null
                 }
-                Thread.sleep(3000)
+                Thread.sleep(if (problems == 0) 200 else 1500)
             }
             throw IOException("The other phone did not join in time")
         }
@@ -496,7 +509,7 @@ class InternetLink(private val ctx: Context, private val log: (String) -> Unit) 
         private var initialised = false
 
         private const val CHUNK = 60 * 1024
-        private const val MAX_BUFFERED = 4L * 1024 * 1024
+        private const val MAX_BUFFERED = 16L * 1024 * 1024
 
         private const val MSG_HELLO: Byte = 0
         private const val MSG_FILE: Byte = 1

@@ -3403,7 +3403,7 @@ class MainActivity : Activity() {
             } else if (SystemClock.elapsedRealtime() > deadline) {
                 cb(null)
             } else {
-                ui.postDelayed({ waitForOwner(gen, deadline, cb) }, 500)
+                ui.postDelayed({ waitForOwner(gen, deadline, cb) }, 200)
             }
         }
     }
@@ -3567,7 +3567,7 @@ class MainActivity : Activity() {
         try {
             m.removeGroup(c, object : WifiP2pManager.ActionListener {
                 override fun onSuccess() {
-                    ui.postDelayed({ then() }, 700)
+                    ui.postDelayed({ then() }, 300)
                 }
 
                 override fun onFailure(reason: Int) {
