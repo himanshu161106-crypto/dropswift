@@ -2108,7 +2108,7 @@ class MainActivity : Activity() {
                 Kit.Opt(R.drawable.ic_wifi, t("Door tak - 2.4 GHz", "दूर तक - 2.4 GHz", "Long range - 2.4 GHz"), t("Dheema, par 20 m tak", "धीमा, पर 20 मीटर तक", "Slower, reaches about 20 m"), Kit.AMBER) {
                     ensureNearby { startHosting(WifiP2pConfig.GROUP_OWNER_BAND_2GHZ) }
                 },
-                Kit.Opt(R.drawable.ic_wifi, t("Hotspot apne-aap", "हॉटस्पॉट अपने-आप", "Auto hotspot"), t("App khud hotspot kholega, bina internet. Wi-Fi Direct na chale toh yeh.", "ऐप खुद हॉटस्पॉट खोलेगा, बिना इंटरनेट। Wi-Fi Direct न चले तो यह।", "The app opens its own hotspot, no internet. Use when Wi-Fi Direct fails."), Color.parseColor("#F472B6"), t("NAYA", "नया", "NEW")) {
+                Kit.Opt(R.drawable.ic_wifi, t("Hotspot apne-aap", "हॉटस्पॉट अपने-आप", "Auto hotspot"), t("Sirf tab jab 'Auto' na chale. Phone aksar 2.4 GHz chunta hai, isliye dheema.", "सिर्फ़ तब जब 'ऑटो' न चले। फ़ोन अक्सर 2.4 GHz चुनता है, इसलिए धीमा।", "Only if 'Auto' fails. Phones often pick 2.4 GHz, so it's slower."), Color.parseColor("#F472B6")) {
                     ensureHotspot { startHotspotHosting() }
                 },
                 Kit.Opt(R.drawable.ic_phone, t("Pehle se khula hotspot / same Wi-Fi", "पहले से खुला हॉटस्पॉट / एक ही Wi-Fi", "Existing hotspot / same Wi-Fi"), t("Dono phone pehle se ek network pe", "दोनों फ़ोन पहले से एक नेटवर्क पर", "Both phones already on one network"), Kit.GREY) {
@@ -2722,6 +2722,22 @@ class MainActivity : Activity() {
 
             override fun onLost(network: android.net.Network) {
                 log("hotspot link lost")
+            }
+
+            var bandTold = false
+            override fun onCapabilitiesChanged(network: android.net.Network, caps: android.net.NetworkCapabilities) {
+                val wi = caps.transportInfo as? android.net.wifi.WifiInfo ?: return
+                val f = wi.frequency
+                if (f <= 0 || bandTold) return
+                bandTold = true
+                linkFreq = f
+                log("hotspot band: $f MHz, link ${wi.linkSpeed} Mbps")
+                if (f < 4900) ui.post {
+                    if (gen == generation) showTip(t(
+                        "Bhejne wale phone ne hotspot 2.4 GHz pe khola (yeh phone khud chunta hai), isliye speed kam rahegi (lagbhag 3-8 MB/s). Tez chahiye toh bhejne wale pe 'Auto' ya 'Paas mein - 5 GHz' chuno, usme 50-90 MB/s aata hai.",
+                        "भेजने वाले फ़ोन ने हॉटस्पॉट 2.4 GHz पर खोला (यह फ़ोन खुद चुनता है), इसलिए स्पीड कम रहेगी (लगभग 3-8 MB/s)। तेज़ चाहिए तो भेजने वाले पर 'ऑटो' या 'पास में - 5 GHz' चुनो, उसमें 50-90 MB/s आता है।",
+                        "The sender's phone opened its hotspot on 2.4 GHz (the phone decides this), so speed stays low (about 3-8 MB/s). For speed, choose 'Auto' or 'Nearby - 5 GHz' on the sender: 50-90 MB/s."))
+                }
             }
         }
         hotspotCallback = cb
