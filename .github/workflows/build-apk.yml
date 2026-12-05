@@ -39,8 +39,9 @@ jobs:
             cp app/build/outputs/apk/release/app-release.apk DropSwift.apk
             echo "Signed with the release key"
           else
-            gradle --no-daemon assembleDebug
+            gradle --no-daemon assembleDebug assembleRelease
             cp app/build/outputs/apk/debug/app-debug.apk DropSwift.apk
+            cp app/build/outputs/apk/release/app-release-unsigned.apk DropSwift-unsigned.apk
             echo "No release key secret: debug build"
           fi
           rm -f "$RUNNER_TEMP/release.p12"
@@ -55,4 +56,6 @@ jobs:
         with:
           tag_name: build-${{ github.run_number }}
           name: DropSwift test build ${{ github.run_number }}
-          files: DropSwift.apk
+          files: |
+            DropSwift.apk
+            DropSwift-unsigned.apk
